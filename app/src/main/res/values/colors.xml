@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#00668C</color>
+    <color name="ic_background">#00668C</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#E3E8EC</color>
+    <color name="text_main">#1B2A33</color>
+    <color name="text_sub">#66788A</color>
+</resources>

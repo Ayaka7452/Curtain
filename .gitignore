@@ -1,0 +1,44 @@
+# ---- Gradle / IDE ----
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+captures/
+.externalNativeBuild
+.kotlin/
+
+# ---- 签名材料：任何 key / 证书 / token 绝不入库 ----
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.der
+*.crt
+keys/
+key/
+secrets/
+signing.properties
+keystore.properties
+authorized_keys
+*password*
+*token*
+*secret*
+google-services.json
+
+# ---- 构建产物 ----
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output.json
+*.log
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db

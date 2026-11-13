@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.ayaka7452.curtain'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.ayaka7452.curtain'
+        minSdk 27
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // 无正式 keystore 时用自动生成的 debug key 签名，保证产物可直接安装。
+            // 正式发布请把 keystore 放在仓库外，并通过环境变量 / CI secrets 注入。
+            signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    // Xposed API 仅编译期使用，不会打进 APK（模块运行时由 LSPosed 提供）。
+    compileOnly files('libs/api-82.jar')
+}
