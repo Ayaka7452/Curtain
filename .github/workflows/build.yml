@@ -63,8 +63,9 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256 digest' | head -1 | tr -d ' :' | tr 'A-Z' 'a-z')
           echo "normalized fingerprint: $FP"
+          # 取自 sign.keystore 的证书 SHA-256（keytool -list -v，去冒号转小写）
           case "$FP" in
-            *00d07381faac41b025a41f533d880bf530c48a7900491dfe4832ff8e788489cb74*) ;;
+            *00d07381faac41b025a41f533d880bf530c48a79491dfe4832ff8e788489cb74*) ;;
             *) echo "::error::APK 未使用 Ayaka 正式签名，禁止发布"; exit 1 ;;
           esac
 
