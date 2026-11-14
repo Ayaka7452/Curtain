@@ -8,9 +8,14 @@
     <string name="switch_enabled">启用 Curtain</string>
     <string name="switch_enabled_desc">开启后按电源键会渐变息屏，屏幕变黑但系统继续运行</string>
     <string name="active_ok">模块已生效</string>
-    <string name="active_none">未激活：请在 LSPosed 启用 Curtain 并重启设备</string>
+    <string name="active_none">未激活：请在 LSPosed 启用 Curtain，作用域勾选「系统框架」并重启设备</string>
     <string name="active_mismatch">模块版本不匹配，重启一次即可</string>
-    <string name="active_framework_missing">模块已启用</string>
+
+    <string name="not_supported">当前系统不允许 Curtain 写入配置（MODE_WORLD_READABLE 被限制）：通常是框架版本过旧或模块未生效。请更新 LSPosed/Vector 并启用模块后重试。</string>
+    <string name="ignore">忽略</string>
+    <string name="failed_tips">写入失败</string>
+    <string name="disable_sleep_error_tips">设置写入失败</string>
+    <string name="success_tips">成功</string>
 
     <string name="group_behavior">行为</string>
     <string name="check_keep_awake">保持系统唤醒（永不睡眠）</string>
