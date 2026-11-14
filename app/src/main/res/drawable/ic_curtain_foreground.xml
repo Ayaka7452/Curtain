@@ -4,15 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 自适应图标安全区为中央直径 66dp；图形控制在 44x34dp，四周留白 -->
     <!-- 幕杆 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M26,29 L82,29 L82,34 L26,34 Z" />
-    <!-- 两片幕布 -->
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,38 H74 Q76,38 76,40 Q76,42 74,42 H34 Q32,42 32,40 Q32,38 34,38 Z" />
+    <!-- 左幕：下摆向外垂，内侧收成弧形开口 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M29,38 L51,38 L51,79 L29,79 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35,46 H52 V60 C52,68 46,72 39,72 H37 Q35,72 35,68 Z" />
+    <!-- 右幕 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M57,38 L79,38 L79,79 L57,79 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M56,46 H73 V68 Q73,72 71,72 H69 C62,72 56,68 56,60 Z" />
 </vector>
