@@ -16,7 +16,7 @@ public class CurtainTile extends TileService {
     public void onClick() {
         super.onClick();
         boolean next = !Prefs.get(this).getBoolean(Prefs.KEY_ENABLED, false);
-        Prefs.get(this).edit().putBoolean(Prefs.KEY_ENABLED, next).commit();
+        Prefs.setEnabled(this, next);
         refresh();
     }
 

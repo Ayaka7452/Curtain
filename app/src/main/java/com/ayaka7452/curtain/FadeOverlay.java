@@ -14,7 +14,11 @@ import android.view.WindowManager;
  *
  * 只在过渡期间存在：息屏时先渐变到全黑再关显示电源；开屏时先铺满黑、
  * 打开显示电源后再淡出。最终状态与系统原生一致，不会常驻一层窗口。
- * 若系统不允许挂载遮罩，则直接返回，由调用方退化为瞬间切换。
+ *
+ * 注意：窗口像素格式必须是 TRANSLUCENT，否则 View.setAlpha 在不透明窗口上
+ * 合成不出「半透明黑」，渐变会退化成一瞬间全黑。
+ * 若系统不允许挂载遮罩（或拿不到系统 Context），fadeTo 会立刻回调，
+ * 由调用方退化为瞬间切换，功能不丢。
  */
 public final class FadeOverlay {
 
@@ -32,7 +36,13 @@ public final class FadeOverlay {
     public FadeOverlay(Context context, Handler handler) {
         mContext = context;
         mHandler = handler;
-        mWindowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        mWindowManager = context == null
+                ? null
+                : (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+    }
+
+    public boolean hasContext() {
+        return mContext != null && mWindowManager != null;
     }
 
     private WindowManager.LayoutParams params(int type) {
@@ -46,13 +56,13 @@ public final class FadeOverlay {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_FULLSCREEN
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.OPAQUE);
+                PixelFormat.TRANSLUCENT);
         lp.setTitle(TAG);
         return lp;
     }
 
     private void ensureView() {
-        if (mView != null || mWindowManager == null) {
+        if (mView != null || mContext == null || mWindowManager == null) {
             return;
         }
         int[] types = {
@@ -86,7 +96,7 @@ public final class FadeOverlay {
     }
 
     /** 渐变到目标透明度，结束后回调。使用 ease-out 曲线，收尾更柔和。 */
-    public void fadeTo(final float target, int durationMs, final Runnable onEnd) {
+    public void fadeTo(final float target, final int durationMs, final Runnable onEnd) {
         ensureView();
         cancelPending();
         if (mView == null) {
@@ -103,20 +113,30 @@ public final class FadeOverlay {
         mPending = new Runnable() {
             @Override
             public void run() {
-                float t = Math.min(1f,
-                        (SystemClock.uptimeMillis() - start) / (float) duration);
-                float eased = 1f - (1f - t) * (1f - t);
-                mAlpha = from + (target - from) * eased;
-                if (mView != null) {
-                    mView.setAlpha(mAlpha);
-                }
-                if (t < 1f) {
-                    mHandler.postDelayed(this, FRAME_MS);
-                } else {
-                    mAlpha = target;
-                    if (mView != null) {
+                boolean done;
+                try {
+                    if (mView == null) {
+                        done = true;
+                    } else {
+                        float t = Math.min(1f,
+                                (SystemClock.uptimeMillis() - start) / (float) duration);
+                        float eased = 1f - (1f - t) * (1f - t);
+                        mAlpha = from + (target - from) * eased;
                         mView.setAlpha(mAlpha);
+                        if (t < 1f) {
+                            mHandler.postDelayed(this, FRAME_MS);
+                            done = false;
+                        } else {
+                            mAlpha = target;
+                            mView.setAlpha(mAlpha);
+                            done = true;
+                        }
                     }
+                } catch (Throwable t) {
+                    Log.w(TAG, "fade frame failed", t);
+                    done = true;
+                }
+                if (done) {
                     mPending = null;
                     if (onEnd != null) {
                         onEnd.run();
@@ -134,9 +154,19 @@ public final class FadeOverlay {
         }
     }
 
+    /** 取消动画并移除遮罩，不触发完成回调。用于主开关关闭时强制复位。 */
+    public void cancel() {
+        cancelPending();
+        removeView();
+        mAlpha = 0f;
+    }
+
     /** 移除遮罩，恢复到无覆盖状态。 */
     public void remove() {
-        cancelPending();
+        cancel();
+    }
+
+    private void removeView() {
         if (mView != null && mWindowManager != null) {
             try {
                 mWindowManager.removeView(mView);
@@ -145,6 +175,5 @@ public final class FadeOverlay {
             }
         }
         mView = null;
-        mAlpha = 0f;
     }
 }

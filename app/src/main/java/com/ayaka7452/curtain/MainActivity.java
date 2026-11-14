@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
                 if (mLoading) {
                     return;
                 }
-                mPrefs.edit().putBoolean(Prefs.KEY_ENABLED, isChecked).commit();
+                Prefs.setEnabled(MainActivity.this, isChecked);
                 mCheckKeepAwake.setEnabled(isChecked);
                 requestTileRefresh();
             }
@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
                 if (mLoading) {
                     return;
                 }
-                mPrefs.edit().putBoolean(Prefs.KEY_KEEP_AWAKE, isChecked).commit();
+                Prefs.setKeepAwake(MainActivity.this, isChecked);
             }
         });
 
@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
                 int ms = Prefs.MIN_FADE_MS + progress;
                 mTvFadeValue.setText(getString(R.string.fade_duration_value, ms));
                 if (fromUser && !mLoading) {
-                    mPrefs.edit().putInt(Prefs.KEY_FADE_MS, ms).commit();
+                    Prefs.setFadeMs(MainActivity.this, ms);
                 }
             }
 

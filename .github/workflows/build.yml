@@ -3,7 +3,11 @@ name: Build Curtain
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -28,12 +32,64 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
+      - name: Inject release signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/curtain.keystore"
+            {
+              echo "CURTAIN_KEYSTORE=$RUNNER_TEMP/curtain.keystore"
+              echo "CURTAIN_STORE_PASSWORD=$SIGNING_STORE_PASSWORD"
+              echo "CURTAIN_KEY_ALIAS=$SIGNING_KEY_ALIAS"
+              echo "CURTAIN_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing secrets configured, falling back to debug key"
+          fi
+
       - name: Build release APK
         run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify release signature
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort | tail -1)
+          test -x "$APKSIGNER" || { echo "::error::apksigner not found"; exit 1; }
+          "$APKSIGNER" verify --print-certs "$APK"
+          FP=$("$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256 digest' | head -1 | tr -d ' :' | tr 'A-Z' 'a-z')
+          echo "normalized fingerprint: $FP"
+          case "$FP" in
+            *00d07381faac41b025a41f533d880bf530c48a7900491dfe4832ff8e788489cb74*) ;;
+            *) echo "::error::APK 未使用 Ayaka 正式签名，禁止发布"; exit 1 ;;
+          esac
+
+      - name: Prepare artifact
+        run: |
+          mkdir -p dist
+          cp "$(ls app/build/outputs/apk/release/*.apk | head -1)" "dist/Curtain-${GITHUB_REF_NAME}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Curtain-release
-          path: app/build/outputs/apk/release/*.apk
+          path: dist/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Curtain $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md
+          fi

@@ -19,22 +19,24 @@
 ## 使用
 
 - 环境：已安装 LSPosed 的 Android 8.1（API 27）及以上设备。
-- 在 LSPosed 中启用模块，作用域勾选 **系统框架（android）**，然后重启。
+- 在 LSPosed 中启用模块，作用域勾选 **系统框架（android）＋ Curtain**，然后重启。
 - 打开 Curtain，确认顶部显示「模块已激活」，再打开「启用 Curtain」。
 - 可用快速设置磁贴或主界面开关控制。
-- 切换主开关后按一次电源键，让显示状态与系统状态对齐。
+- 关闭主开关时模块会自动把显示电源还回系统，屏幕恢复正常熄屏逻辑。
 
 ## 构建
 
-本地无需 Android Gradle 环境，push 到 `main` 会由 GitHub Actions 构建 release APK 并上传为 artifact。
+本地无需 Android Gradle 环境：push 到 `main` 会由 GitHub Actions 构建并上传 APK artifact；push `v*` tag 会额外自动创建 GitHub Release 并附上签名 APK。
 
 ```bash
 ./gradlew assembleRelease
 ```
 
-产物：`app/build/outputs/apk/release/`。CI 默认使用自动生成的 debug key 签名，产物可直接安装。
+产物：`app/build/outputs/apk/release/`。
 
-正式发布请用自己的 keystore，且**不要把任何密钥放进仓库**：把 keystore 放在仓库外，通过环境变量或 CI secrets 注入，再修改 `app/build.gradle` 的 `signingConfig`。仓库的 `.gitignore` 已覆盖 `*.jks` / `*.keystore` / `*.pem` / `*.key` / `signing.properties` 等模式。
+**签名**：CI 通过仓库 Secrets（`SIGNING_KEYSTORE_BASE64` / `SIGNING_STORE_PASSWORD` / `SIGNING_KEY_ALIAS` / `SIGNING_KEY_PASSWORD`）注入正式 keystore，构建时会用 `apksigner` 校验证书指纹，指纹不符直接失败，避免误发 debug 签名的包。本地构建可传同名环境变量或 `-P` 参数；未注入时自动退回 debug key，产物仍可安装但不会用于发版。**keystore 与密码一律放在仓库外**（`.gitignore` 已覆盖 `*.jks` / `*.keystore` / `*.pem` / `*.key` / `keystore.properties` 等模式）。
+
+Release 说明统一以 `RELEASE_NOTES.md` 为准。
 
 ## 说明
 

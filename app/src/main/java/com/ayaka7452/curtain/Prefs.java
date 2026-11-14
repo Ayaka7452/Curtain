@@ -3,7 +3,9 @@ package com.ayaka7452.curtain;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** 模块配置。UI 侧与 system_server 侧共用同一份键值定义。 */
+import java.io.File;
+
+/** 模块配置。UI 侧写入，system_server 侧只读。 */
 public final class Prefs {
 
     public static final String FILE = "curtain_conf";
@@ -23,7 +25,59 @@ public final class Prefs {
     }
 
     public static SharedPreferences get(Context context) {
+        makeWorldReadable(context);
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public static void setEnabled(Context context, boolean value) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ENABLED, value).commit();
+        makeWorldReadable(context);
+    }
+
+    public static void setKeepAwake(Context context, boolean value) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_KEEP_AWAKE, value).commit();
+        makeWorldReadable(context);
+    }
+
+    public static void setFadeMs(Context context, int value) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_FADE_MS, value).commit();
+        makeWorldReadable(context);
+    }
+
+    /**
+     * system_server 以 system 身份运行，读不到应用私有目录里的 SharedPreferences。
+     * 因此在每次写入后主动放开数据目录链与 xml 文件的 other 权限，让 XSharedPreferences
+     * 能读到配置。只放开这一个配置文件所在链路，不开放其它数据。
+     * SharedPreferences 写盘是「临时文件 + rename」，新文件权限会重置，所以必须每次写后重做。
+     */
+    public static void makeWorldReadable(Context context) {
+        try {
+            File dataDir = context.getDataDir();
+            allow(dataDir);
+            File spDir = new File(dataDir, "shared_prefs");
+            allow(spDir);
+            File xml = new File(spDir, FILE + ".xml");
+            if (xml.exists()) {
+                allow(xml);
+            }
+        } catch (Throwable ignored) {
+            // 放权失败时 system_server 侧还有 XSharedPreferences / createPackageContext 兜底
+        }
+    }
+
+    private static void allow(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        try {
+            // ownerOnly=false => 追加 other 位；目录需要 o+x 才能被跨进程进入
+            file.setReadable(true, false);
+            file.setExecutable(true, false);
+        } catch (Throwable ignored) {
+        }
     }
 
     public static int fadeMs(SharedPreferences prefs) {

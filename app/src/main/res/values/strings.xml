@@ -8,7 +8,7 @@
     <string name="switch_enabled">启用 Curtain</string>
     <string name="switch_enabled_desc">开启后按电源键会渐变息屏，屏幕变黑但系统继续运行</string>
     <string name="active_ok">模块已激活</string>
-    <string name="active_none">未激活：请在 LSPosed 中勾选 Curtain（作用域「系统框架」）并重启</string>
+    <string name="active_none">未激活：请在 LSPosed 中勾选 Curtain，作用域选「系统框架 + Curtain」并重启</string>
     <string name="active_mismatch">模块版本不匹配，重启一次即可</string>
 
     <string name="group_behavior">行为</string>
@@ -20,5 +20,5 @@
     <string name="version_line">Curtain v%s · by Ayaka7452</string>
     <string name="author_link">github.com/Ayaka7452</string>
     <string name="author_url">https://github.com/Ayaka7452</string>
-    <string name="scope_hint">作用域：系统框架（android）</string>
+    <string name="scope_hint">作用域：系统框架（android）＋ Curtain</string>
 </resources>
