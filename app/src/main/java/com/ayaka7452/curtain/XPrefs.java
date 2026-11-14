@@ -94,8 +94,19 @@ public final class XPrefs {
         return null;
     }
 
+    /**
+     * zygote 路径下 handleLoadPackage("android") 可能永远不回调，
+     * 此时配置读取必须能自举，不能依赖 XMain 先调用 init()。
+     */
+    private static synchronized void ensureInit() {
+        if (sXPrefs == null && sFile == null) {
+            init();
+        }
+    }
+
     /** 配置文件变动时才重新解析，避免每次 hook 调用都做 IO。 */
     private static synchronized void refresh() {
+        ensureInit();
         File f = sFile;
         if (f == null || !f.exists() || !f.canRead()) {
             f = findFile();

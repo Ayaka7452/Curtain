@@ -12,68 +12,124 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
-/** system_server 内的电源键 hook：把瞬间硬切改成带渐变的假熄屏。 */
+/**
+ * system_server 内的 hook。
+ *
+ * 装载方式对齐原版 {@code HookImpl.main(ClassLoader)}：classLoader 允许为 null
+ * （zygote 路径），XposedHelpers 会回落到 boot classloader 去找系统服务类。
+ * 原版只 hook PhoneWindowManager.powerPress，这里保持同一条路径，
+ * 仅把「瞬间硬切显示电源」换成渐变，并把「永不睡眠」与主开关联动。
+ *
+ * 注意：initZygote 阶段 zygote 还没有 main Looper，因此这里绝不能提前创建
+ * Handler / 遮罩，一律延迟到首次电源键或拿到系统 Context 时再初始化。
+ */
 public final class HookImpl {
 
     private static final String LOG = "Curtain: ";
     /** 连按 / 多重载重复触发的去抖窗口 */
     private static final long DEBOUNCE_MS = 350;
 
-    private static boolean sInstalled;
+    private static boolean sPowerInstalled;
+    private static boolean sKeepAwakeInstalled;
     private static boolean sScreenOff;
     private static boolean sAnimating;
     private static boolean sLastEnabled;
+    private static boolean sEnabledKnown;
     private static long sLastToggleAt;
 
     private static Handler sHandler;
     private static FadeOverlay sOverlay;
+    /** null 表示使用 boot classloader（原版 zygote 路径） */
     private static ClassLoader sClassLoader;
 
     private HookImpl() {
     }
 
-    /**
-     * 可由多条系统就绪路径重复调用（PhoneWindowManager / AMS），内部幂等。
-     * context 为空时仍安装 hook，遮罩降级为瞬间切换，保证基本功能不丢。
-     */
-    public static synchronized void install(final ClassLoader classLoader, Context context) {
-        if (sHandler == null) {
-            sHandler = new Handler(Looper.getMainLooper());
-        }
-        if (sOverlay == null) {
-            sOverlay = new FadeOverlay(context, sHandler);
-        } else if (context != null && !sOverlay.hasContext()) {
-            sOverlay = new FadeOverlay(context, sHandler);
-        }
-        if (classLoader != null) {
-            sClassLoader = classLoader;
-        }
-        if (sInstalled || sClassLoader == null) {
+    /** 对齐原版 main(ClassLoader)，可由 initZygote / handleLoadPackage / systemReady 重复调用，内部幂等。 */
+    public static synchronized void main(ClassLoader classLoader) {
+        installPowerHook(classLoader);
+        installKeepAwakeHook(classLoader);
+    }
+
+    public static synchronized String status() {
+        return "powerHook=" + sPowerInstalled
+                + ", keepAwakeHook=" + sKeepAwakeInstalled
+                + ", classLoader=" + (sClassLoader == null ? "boot" : "system_server")
+                + ", overlay=" + (sOverlay != null && sOverlay.hasContext());
+    }
+
+    /** 原版：findClass(PhoneWindowManager) + hookAllMethods("powerPress")。 */
+    private static void installPowerHook(final ClassLoader classLoader) {
+        if (sPowerInstalled) {
+            if (classLoader != null) {
+                sClassLoader = classLoader;
+            }
             return;
         }
+        try {
+            Class<?> pwm = XposedHelpers.findClass(
+                    "com.android.server.policy.PhoneWindowManager", classLoader);
+            Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
+                    pwm, "powerPress", powerHook());
+            log("PhoneWindowManager.powerPress hooked=" + hooked.size()
+                    + ", classLoader=" + (classLoader == null ? "boot" : "system_server"));
+            if (hooked.isEmpty()) {
+                log("WARNING: powerPress not found on this ROM");
+                return;
+            }
+            sClassLoader = classLoader;
+            sPowerInstalled = true;
+        } catch (Throwable t) {
+            log("powerPress hook failed -> " + t);
+        }
+    }
 
-        XC_MethodHook powerHook = new XC_MethodHook() {
+    /** 原版：hookAllMethods(PowerManagerService, "isBeingKeptAwakeLocked")。 */
+    private static void installKeepAwakeHook(ClassLoader classLoader) {
+        if (sKeepAwakeInstalled) {
+            return;
+        }
+        try {
+            Class<?> pms = XposedHelpers.findClass(
+                    "com.android.server.power.PowerManagerService", classLoader);
+            Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
+                    pms, "isBeingKeptAwakeLocked", new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            // 与原版的区别：必须主开关开启才拦截，避免「没开假熄屏也一直亮屏」
+                            boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
+                            if (enabled && XPrefs.getBoolean(Prefs.KEY_KEEP_AWAKE,
+                                    Prefs.DEFAULT_KEEP_AWAKE)) {
+                                param.setResult(true);
+                            }
+                        }
+                    });
+            log("isBeingKeptAwakeLocked hooked=" + hooked.size());
+            if (!hooked.isEmpty()) {
+                sKeepAwakeInstalled = true;
+            }
+        } catch (Throwable t) {
+            log("keep-awake hook failed -> " + t);
+        }
+    }
+
+    private static XC_MethodHook powerHook() {
+        return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                // 早期安装时拿不到系统 Context，这里从 PhoneWindowManager 实例补取一次
-                if (sOverlay == null || !sOverlay.hasContext()) {
-                    try {
-                        attachContext(findContext(param.thisObject));
-                    } catch (Throwable ignored) {
-                    }
-                }
-
+                // 原版：直接 reload 配置，power 为 false 就完全不干预
                 boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
                 onEnabledState(enabled);
                 log("power key via " + param.method.getName()
                         + ", enabled=" + enabled + ", screenOff=" + sScreenOff);
 
-                // 主开关关闭：完全不干预，系统按原生逻辑正常熄屏 / 休眠
                 if (!enabled) {
                     return;
                 }
-                // 开启时吞掉原生电源键逻辑，避免系统真的进入休眠
+                // 吞掉原生电源键逻辑（必须同步执行，不能延后）
                 param.setResult(null);
+
+                ensureRuntime(param.thisObject);
 
                 long now = SystemClock.uptimeMillis();
                 if (sAnimating || now - sLastToggleAt < DEBOUNCE_MS) {
@@ -81,62 +137,60 @@ public final class HookImpl {
                     return;
                 }
                 sLastToggleAt = now;
-                sHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        toggle();
-                    }
-                });
+                if (sHandler != null) {
+                    sHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            toggle();
+                        }
+                    });
+                } else {
+                    toggle();
+                }
             }
         };
-
-        int total = 0;
-        try {
-            Class<?> pwm = XposedHelpers.findClass(
-                    "com.android.server.policy.PhoneWindowManager", sClassLoader);
-            Set<XC_MethodHook.Unhook> hooked =
-                    XposedBridge.hookAllMethods(pwm, "powerPress", powerHook);
-            total += hooked.size();
-            log("PhoneWindowManager.powerPress hooked=" + hooked.size());
-            if (hooked.isEmpty()) {
-                log("WARNING: powerPress not found on this ROM");
-            }
-        } catch (Throwable t) {
-            log("powerPress hook failed -> " + t);
-        }
-
-        // Android 12+ 电源键由 SingleKeyGestureDetector 分发到 PowerKeyRule.onPress，
-        // 部分 ROM 改写后不再经过 powerPress。这里用同一回调兜底，去抖保证只切换一次。
-        try {
-            Class<?> rule = XposedHelpers.findClass(
-                    "com.android.server.policy.PhoneWindowManager$PowerKeyRule", sClassLoader);
-            Set<XC_MethodHook.Unhook> hooked =
-                    XposedBridge.hookAllMethods(rule, "onPress", powerHook);
-            total += hooked.size();
-            log("PowerKeyRule.onPress hooked=" + hooked.size());
-        } catch (Throwable t) {
-            log("PowerKeyRule fallback unavailable -> " + t);
-        }
-
-        if (total == 0) {
-            log("ERROR: no power key hook installed, Curtain will have no effect");
-            return;
-        }
-        sInstalled = true;
     }
 
-    /** 系统 Context 到位后，把遮罩与配置兜底通道升级到可用状态。 */
-    public static synchronized void attachContext(Context context) {
-        if (context == null || sHandler == null) {
+    /** zygote 阶段没有 Looper / Context，首次按键（已在 system_server 主线程）时才初始化。 */
+    private static synchronized void ensureRuntime(Object owner) {
+        ensureHandler();
+        if ((sOverlay == null || !sOverlay.hasContext()) && owner != null) {
+            try {
+                attachContext(findContext(owner));
+            } catch (Throwable t) {
+                log("system context unavailable, instant switch -> " + t);
+            }
+        }
+    }
+
+    private static void ensureHandler() {
+        if (sHandler != null) {
             return;
         }
-        if (sOverlay == null || !sOverlay.hasContext()) {
+        try {
+            Looper looper = Looper.getMainLooper();
+            if (looper != null) {
+                sHandler = new Handler(looper);
+            }
+        } catch (Throwable t) {
+            log("main looper unavailable -> " + t);
+        }
+    }
+
+    /** 系统 Context 到位后，把遮罩、配置兜底通道与自检标记升级到可用状态。 */
+    public static synchronized void attachContext(Context context) {
+        if (context == null) {
+            return;
+        }
+        ensureHandler();
+        if (sHandler != null && (sOverlay == null || !sOverlay.hasContext())) {
             sOverlay = new FadeOverlay(context, sHandler);
         }
         XPrefs.attach(context);
+        FrameworkState.mark(context);
     }
 
-    /** 从系统服务实例（或其父类）里找 Context 字段。 */
+    /** 从系统服务实例（或其父类）里找 Context 字段，对齐原版 getContext()。 */
     public static Context findContext(Object obj) throws Exception {
         if (obj == null) {
             throw new IllegalArgumentException("Curtain: null service instance");
@@ -155,45 +209,67 @@ public final class HookImpl {
         throw new IllegalStateException("Curtain: system Context not found");
     }
 
+    /** 尽早拿 system_server Context 做自检标记，拿不到不影响功能。 */
+    public static Context tryEarlyContext(ClassLoader cl) {
+        try {
+            Class<?> at = XposedHelpers.findClass("android.app.ActivityThread", cl);
+            Object app = XposedHelpers.callStaticMethod(at, "currentApplication");
+            return app instanceof Context ? (Context) app : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /**
      * 主开关变化时复位显示状态。
      * 关掉开关时若正处于假熄屏（显示电源被我们关掉），必须把显示电源还回去，
      * 否则系统以为屏幕还亮着，屏幕会一直黑着甚至有烧屏风险。
      */
     public static synchronized void onEnabledState(final boolean enabled) {
-        if (enabled == sLastEnabled) {
+        if (sEnabledKnown && enabled == sLastEnabled) {
             return;
         }
+        sEnabledKnown = true;
         sLastEnabled = enabled;
         log("enabled state -> " + enabled);
-        if (sHandler == null) {
-            return;
-        }
-        sHandler.post(new Runnable() {
+        Runnable reset = new Runnable() {
             @Override
             public void run() {
                 if (sOverlay != null) {
                     sOverlay.cancel();
                 }
                 sAnimating = false;
-                if (!enabled && sScreenOff && sClassLoader != null) {
+                if (!enabled && sScreenOff) {
                     DisplayPower.setMode(sClassLoader, DisplayPower.MODE_ON);
                 }
                 sScreenOff = false;
             }
-        });
+        };
+        if (sHandler != null) {
+            sHandler.post(reset);
+        } else {
+            reset.run();
+        }
     }
 
     private static void toggle() {
         if (sAnimating) {
             return;
         }
-        sAnimating = true;
 
+        // 拿不到 Context / Handler 时降级为原版的瞬间切换，功能不丢
+        if (sHandler == null || sOverlay == null || !sOverlay.hasContext()) {
+            log("toggle (instant fallback), screenOff=" + sScreenOff);
+            DisplayPower.setMode(sClassLoader,
+                    sScreenOff ? DisplayPower.MODE_ON : DisplayPower.MODE_OFF);
+            sScreenOff = !sScreenOff;
+            return;
+        }
+
+        sAnimating = true;
         int fadeMs = XPrefs.getInt(Prefs.KEY_FADE_MS, Prefs.DEFAULT_FADE_MS);
         int duration = Math.max(Prefs.MIN_FADE_MS, Math.min(Prefs.MAX_FADE_MS, fadeMs));
-        log("toggle -> " + (sScreenOff ? "wake" : "fake-sleep")
-                + ", fade=" + duration + "ms, overlay=" + (sOverlay != null && sOverlay.hasContext()));
+        log("toggle -> " + (sScreenOff ? "wake" : "fake-sleep") + ", fade=" + duration + "ms");
 
         try {
             if (!sScreenOff) {
@@ -227,7 +303,7 @@ public final class HookImpl {
                 });
             }
         } catch (Throwable t) {
-            XposedBridge.log(LOG + "toggle failed -> " + t);
+            log("toggle failed -> " + t);
             sAnimating = false;
         }
     }

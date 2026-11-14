@@ -2,24 +2,44 @@ package com.ayaka7452.curtain;
 
 import android.content.Context;
 
-import java.util.Set;
-
 import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/** LSPosed 入口，见 assets/xposed_init。 */
-public class XMain implements IXposedHookLoadPackage {
+/**
+ * LSPosed 入口，见 assets/xposed_init。
+ *
+ * hook 装载路径对齐原版（该实现已在真机验证可用）：
+ *  1) {@link #initZygote} 在 startsSystemServer 时调用 {@code HookImpl.main(null)}，
+ *     在 zygote 阶段就把 powerPress hook 装进 system_server。这条路径不依赖
+ *     LSPosed 作用域是否勾选「系统框架」，是功能能否生效的关键。
+ *     null classLoader 由 XposedHelpers 回落到 boot classloader。
+ *  2) {@link #handleLoadPackage} 收到 "android" 时，按原版在 AMS.systemReady 后
+ *     用真实 classLoader 补装一次，同时挂 isBeingKeptAwakeLocked（永不睡眠）。
+ *
+ * 原版的 xposedscope 数组是空的 —— 它靠 zygote 注入而不是推荐作用域工作。
+ */
+public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private static final String LOG = "Curtain: ";
+
+    @Override
+    public void initZygote(final IXposedHookZygoteInit.StartupParam startupParam) throws Throwable {
+        if (startupParam.startsSystemServer) {
+            log("initZygote(startsSystemServer) -> install power hook in system_server early");
+            HookImpl.main(null);
+            log("initZygote done: " + HookImpl.status());
+        }
+    }
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
         if ("android".equals(lpparam.packageName)) {
             log("system_server loaded, process=" + lpparam.processName);
-            hookSystemServer(lpparam);
+            hookAndroid(lpparam);
         } else if (BuildConfig.APPLICATION_ID.equals(lpparam.packageName)) {
             hookSelf(lpparam);
         }
@@ -44,85 +64,46 @@ public class XMain implements IXposedHookLoadPackage {
         }
     }
 
-    private void hookSystemServer(final XC_LoadPackage.LoadPackageParam lpparam) {
+    /** 对应原版 XMain.hookAndroid()。 */
+    private void hookAndroid(final XC_LoadPackage.LoadPackageParam lpparam) {
         XPrefs.init();
         log("prefs init: " + XPrefs.describe());
 
-        // 尽早拿 system_server Context，写「系统框架已注入」标记
-        Context early = tryEarlyContext(lpparam.classLoader);
-        if (early != null) {
-            HookImpl.attachContext(early);
-            FrameworkState.mark(early);
-            log("early system context OK, framework state marked");
-        } else {
-            log("early system context unavailable, retry in systemReady");
-        }
+        // 尽早用系统 classLoader 再装一次（zygote 那次若未命中，这里补上）
+        HookImpl.main(lpparam.classLoader);
+        log("after handleLoadPackage(android): " + HookImpl.status());
 
-        XC_MethodHook onReady = new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                try {
-                    Context context = HookImpl.findContext(param.thisObject);
-                    HookImpl.attachContext(context);
-                    FrameworkState.mark(context);
-                    HookImpl.install(lpparam.classLoader, context);
-                    log("ready via " + param.method.getName() + ", context=" + (context != null));
-                } catch (Throwable t) {
-                    log("ready hook failed -> " + t);
-                    HookImpl.install(lpparam.classLoader, null);
+        // 原版路径：AMS.systemReady 后从服务实例反射拿 Context，再用该 classLoader 装 hook
+        try {
+            Class<?> ams = XposedHelpers.findClass(
+                    "com.android.server.am.ActivityManagerService", lpparam.classLoader);
+            XposedBridge.hookAllMethods(ams, "systemReady", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Context context = HookImpl.findContext(param.thisObject);
+                        HookImpl.attachContext(context);
+                        HookImpl.main(param.thisObject.getClass().getClassLoader());
+                        log("AMS.systemReady: context OK, " + HookImpl.status());
+                    } catch (Throwable t) {
+                        log("AMS.systemReady hook failed -> " + t);
+                        HookImpl.main(lpparam.classLoader);
+                    }
                 }
-            }
-        };
-
-        hookAll("com.android.server.policy.PhoneWindowManager", lpparam.classLoader, "systemReady", onReady);
-        hookAll("com.android.server.policy.PhoneWindowManager", lpparam.classLoader, "init", onReady);
-        hookAll("com.android.server.am.ActivityManagerService", lpparam.classLoader, "systemReady", onReady);
-
-        // 立即安装电源键 hook，不依赖任何 systemReady 回调命中
-        HookImpl.install(lpparam.classLoader, early);
-
-        // 永不睡眠：主开关 + 保持唤醒同时开启才拦截；主开关一关立刻交还系统
-        try {
-            Class<?> pms = XposedHelpers.findClass(
-                    "com.android.server.power.PowerManagerService", lpparam.classLoader);
-            Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
-                    pms, "isBeingKeptAwakeLocked", new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
-                            boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
-                            HookImpl.onEnabledState(enabled);
-                            if (enabled && XPrefs.getBoolean(Prefs.KEY_KEEP_AWAKE,
-                                    Prefs.DEFAULT_KEEP_AWAKE)) {
-                                param.setResult(true);
-                            }
-                        }
-                    });
-            log("isBeingKeptAwakeLocked hooked=" + hooked.size());
-            if (hooked.isEmpty()) {
-                log("WARNING: isBeingKeptAwakeLocked not found, keep-awake inactive");
-            }
+            });
+            log("AMS.systemReady hooked");
         } catch (Throwable t) {
-            log("PowerManagerService hook failed -> " + t);
+            log("AMS hook failed -> " + t);
         }
-    }
 
-    private static void hookAll(String className, ClassLoader cl, String method, XC_MethodHook cb) {
+        // 主界面「系统框架已生效」自检标记（写不进去不影响功能）
         try {
-            Class<?> c = XposedHelpers.findClass(className, cl);
-            Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(c, method, cb);
-            log(className + "." + method + " hooked=" + hooked.size());
-        } catch (Throwable t) {
-            log(className + "." + method + " unavailable -> " + t);
-        }
-    }
-
-    private static Context tryEarlyContext(ClassLoader cl) {
-        try {
-            Class<?> at = XposedHelpers.findClass("android.app.ActivityThread", cl);
-            Object app = XposedHelpers.callStaticMethod(at, "currentApplication");
-            return app instanceof Context ? (Context) app : null;
-        } catch (Throwable t) {
-            return null;
+            Context early = HookImpl.tryEarlyContext(lpparam.classLoader);
+            if (early != null) {
+                FrameworkState.mark(early);
+                log("early system context OK");
+            }
+        } catch (Throwable ignored) {
         }
     }
 

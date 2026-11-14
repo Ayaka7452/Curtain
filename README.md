@@ -16,25 +16,19 @@
 2. **永不睡眠与主开关联动**
    「保持系统唤醒」只在 `Curtain` 主开关**开启**时才生效。主开关关闭时，所有 hook 完全不干预系统——屏幕按系统设置正常熄灭、系统正常休眠，不再出现「没开模块却一直亮屏」的烧屏风险。UI 上该选项也会随主开关禁用，联动关系一目了然。
 
-## 作用域与自检（必读）
+## 装载方式
 
-Curtain 的所有 hook 都运行在 **system_server** 里。LSPosed 中没勾选「系统框架」时，按电源键不会有任何反应。
+hook 运行在 **system_server**，装载路径与已验证可用的旧模块一致：`IXposedHookZygoteInit.initZygote(startsSystemServer)` 在 zygote 阶段就把 `PhoneWindowManager.powerPress` hook 装进 system_server，因此**不依赖在 LSPosed 里手动勾选「系统框架」**。`handleLoadPackage("android")` 只负责补装与挂载「永不睡眠」。
 
-- 模块是 legacy Xposed 模块（`xposedminversion`）。按 LSPosed 的历史兼容规则，模块在 `xposedscope` 里声明的 `android` 在管理器中显示为「系统框架」（内部名 `system`），这是既有映射，不是漏配。
-- `xposedscope` 只是**推荐**作用域，LSPosed 不会自动勾选，系统框架尤其需要手动勾。改完作用域**必须重启设备**（只「重启作用域」不够）。
-- 主界面状态分三级：
-  - 「系统框架已生效」＝ hook 确实装进了 system_server；
-  - 「模块已启用，但未检测到系统框架」＝ 只勾了 Curtain 自己，或改完作用域没重启；
-  - 「未激活」＝ 模块没在 LSPosed 里启用。
+仍建议在 LSPosed 作用域里勾上 **系统框架 ＋ Curtain**，改动后**重启设备**，这样自检标记与配置兜底通道最完整。
 
-  旧版只凭模块自身被注入就显示「已激活」，属于假阳性，已修正。
-- 排查时在 LSPosed 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发、显示电源切换结果。
+排查时在 LSPosed 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发、显示电源切换结果。
 
 ## 使用
 
 - 环境：已安装 LSPosed 的 Android 8.1（API 27）及以上设备。
-- 在 LSPosed 中启用模块，作用域勾选 **系统框架 ＋ Curtain**，然后**重启设备**。
-- 打开 Curtain，确认顶部显示「系统框架已生效」，再打开「启用 Curtain」。
+- 在 LSPosed 中启用 Curtain，然后**重启设备**。
+- 打开 Curtain，确认顶部显示「模块已生效」，再打开「启用 Curtain」。
 - 「保持系统唤醒」默认开启：主开关一开即联动生效；关掉主开关则完全交还系统。
 - 可用快速设置磁贴或主界面开关控制。
 - 关闭主开关时模块会自动把显示电源还回系统，屏幕恢复正常熄屏逻辑。
