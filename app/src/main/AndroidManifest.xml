@@ -35,8 +35,10 @@
 
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/module_description" />
-        <meta-data android:name="xposedminversion" android:value="93" />
-        <meta-data android:name="xposedscope" android:value="@array/xposed_scope" />
+        <!-- 与 compileOnly 的 Xposed API stub（api-82.jar）保持一致 -->
+        <meta-data android:name="xposedminversion" android:value="82" />
+        <!-- 官方写法：resource 指向 string-array，value 写法在部分框架里读不到 -->
+        <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
     </application>
 
 </manifest>

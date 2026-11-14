@@ -27,7 +27,9 @@ public class MainActivity extends Activity {
     private SeekBar mSeekFade;
     private TextView mTvFadeValue;
     private TextView mTvActive;
+    private View mFadeReset;
     private boolean mLoading;
+    private boolean mUsable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +42,7 @@ public class MainActivity extends Activity {
         mSeekFade = findViewById(R.id.seek_fade);
         mTvFadeValue = findViewById(R.id.tv_fade_value);
         mTvActive = findViewById(R.id.tv_active);
+        mFadeReset = findViewById(R.id.tv_fade_reset);
 
         TextView tvVersion = findViewById(R.id.tv_version);
         tvVersion.setText(getString(R.string.version_line, BuildConfig.VERSION_NAME));
@@ -60,7 +63,7 @@ public class MainActivity extends Activity {
         mSwitchEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton button, boolean isChecked) {
-                if (mLoading) {
+                if (mLoading || !mUsable) {
                     return;
                 }
                 Prefs.setEnabled(MainActivity.this, isChecked);
@@ -72,7 +75,7 @@ public class MainActivity extends Activity {
         mCheckKeepAwake.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton button, boolean isChecked) {
-                if (mLoading) {
+                if (mLoading || !mUsable) {
                     return;
                 }
                 Prefs.setKeepAwake(MainActivity.this, isChecked);
@@ -84,7 +87,7 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 int ms = Prefs.MIN_FADE_MS + progress;
                 mTvFadeValue.setText(getString(R.string.fade_duration_value, ms));
-                if (fromUser && !mLoading) {
+                if (fromUser && !mLoading && mUsable) {
                     Prefs.setFadeMs(MainActivity.this, ms);
                 }
             }
@@ -95,6 +98,19 @@ public class MainActivity extends Activity {
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+
+        mFadeReset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!mUsable) {
+                    return;
+                }
+                Prefs.setFadeMs(MainActivity.this, Prefs.DEFAULT_FADE_MS);
+                mSeekFade.setProgress(Prefs.fadeProgress(Prefs.DEFAULT_FADE_MS));
+                mTvFadeValue.setText(getString(R.string.fade_duration_value,
+                        Prefs.DEFAULT_FADE_MS));
             }
         });
     }
@@ -112,16 +128,29 @@ public class MainActivity extends Activity {
         mSwitchEnabled.setChecked(enabled);
         mCheckKeepAwake.setChecked(mPrefs.getBoolean(Prefs.KEY_KEEP_AWAKE,
                 Prefs.DEFAULT_KEEP_AWAKE));
-        mCheckKeepAwake.setEnabled(enabled);
 
         int fadeMs = Prefs.fadeMs(mPrefs);
         mSeekFade.setProgress(Prefs.fadeProgress(fadeMs));
         mTvFadeValue.setText(getString(R.string.fade_duration_value, fadeMs));
 
-        // 系统框架标记才是「功能真的生效」的判据。hookSelf 只说明模块进程被注入，
-        // 用户只勾了 Curtain 自己时也会命中，必须区分开，避免假阳性。
+        // 模块没被注入（或注入的是旧版本）时不开放任何配置入口，避免误以为已生效。
+        // framework 标记由 system_server 写入：只勾了系统框架、没勾模块自身时也能放行。
+        boolean framework = FrameworkState.isActive(this);
         int active = getActiveVersion();
-        if (FrameworkState.isActive(this)) {
+        mUsable = framework || active == BuildConfig.VERSION_CODE;
+
+        mSwitchEnabled.setEnabled(mUsable);
+        mCheckKeepAwake.setEnabled(mUsable && enabled);
+        mSeekFade.setEnabled(mUsable);
+        mFadeReset.setEnabled(mUsable);
+        float alpha = mUsable ? 1.0f : 0.45f;
+        mSwitchEnabled.setAlpha(alpha);
+        mCheckKeepAwake.setAlpha(alpha);
+        mSeekFade.setAlpha(alpha);
+        mTvFadeValue.setAlpha(alpha);
+        mFadeReset.setAlpha(alpha);
+
+        if (framework) {
             mTvActive.setText(R.string.active_ok);
         } else if (active == BuildConfig.VERSION_CODE) {
             mTvActive.setText(R.string.active_framework_missing);

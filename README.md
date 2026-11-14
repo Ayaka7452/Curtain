@@ -16,21 +16,25 @@
 2. **永不睡眠与主开关联动**
    「保持系统唤醒」只在 `Curtain` 主开关**开启**时才生效。主开关关闭时，所有 hook 完全不干预系统——屏幕按系统设置正常熄灭、系统正常休眠，不再出现「没开模块却一直亮屏」的烧屏风险。UI 上该选项也会随主开关禁用，联动关系一目了然。
 
-## 装载方式
+## 作用域（Vector / LSPosed 必读）
 
-hook 运行在 **system_server**，装载路径与已验证可用的旧模块一致：`IXposedHookZygoteInit.initZygote(startsSystemServer)` 在 zygote 阶段就把 `PhoneWindowManager.powerPress` hook 装进 system_server，因此**不依赖在 LSPosed 里手动勾选「系统框架」**。`handleLoadPackage("android")` 只负责补装与挂载「永不睡眠」。
+hook 运行在 **system_server**。Vector 这类现代框架按 scope 决定向哪些进程注入模块，而 `PhoneWindowManager` 等系统服务类在 zygote 阶段尚未加载，`initZygote` 里那次安装命中不了；真正生效的是 `handleLoadPackage("android")` —— **必须在管理器里勾选「系统框架」**，否则按电源键不会有任何反应。
 
-仍建议在 LSPosed 作用域里勾上 **系统框架 ＋ Curtain**，改动后**重启设备**，这样自检标记与配置兜底通道最完整。
+- 模块已在 `xposedscope` 里声明推荐作用域（`system` / `android` / 模块自身）。Vector 中打开 Curtain 的作用域页，点「使用模块请求的作用域 / Use what the module asks for」即可一键勾上系统框架；也可手动勾。
+- 框架不会无条件替用户自动勾选系统框架（安全设计），这一步需要确认。
+- 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
+- `xposedminversion` 与编译用的 Xposed API 82 stub 一致；Vector 对 classic Xposed 模块没有额外版本要求。
 
-排查时在 LSPosed 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发、显示电源切换结果。
+排查时在 Vector 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发、显示电源切换结果。
 
 ## 使用
 
-- 环境：已安装 LSPosed 的 Android 8.1（API 27）及以上设备。
-- 在 LSPosed 中启用 Curtain，然后**重启设备**。
-- 打开 Curtain，确认顶部显示「模块已生效」，再打开「启用 Curtain」。
+- 环境：Android 8.1（API 27）及以上，Vector 或 LSPosed。
+- 在管理器中启用 Curtain，作用域勾选 **系统框架**（或用「使用模块请求的作用域」），然后**重启设备**。
+- 打开 Curtain，确认顶部显示「模块已生效」，再打开「启用 Curtain」。模块未生效时所有开关、滑杆与磁贴都不可操作，避免误以为已经生效。
 - 「保持系统唤醒」默认开启：主开关一开即联动生效；关掉主开关则完全交还系统。
-- 可用快速设置磁贴或主界面开关控制。
+- 渐变时长可在 100–500 ms 调整，点「恢复默认」回到 220 ms。
+- 可用快速设置磁贴或主界面开关控制；模块未生效时磁贴显示为不可用。
 - 关闭主开关时模块会自动把显示电源还回系统，屏幕恢复正常熄屏逻辑。
 
 ## 构建

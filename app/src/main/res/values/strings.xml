@@ -17,6 +17,7 @@
     <string name="check_keep_awake_desc">仅在 Curtain 开启时生效；关闭 Curtain 后完全交还系统，屏幕正常熄灭</string>
     <string name="fade_duration">渐变时长</string>
     <string name="fade_duration_value">%d ms</string>
+    <string name="fade_reset">恢复默认</string>
 
     <string name="version_line">Curtain v%s · by Ayaka7452</string>
     <string name="author_link">github.com/Ayaka7452</string>

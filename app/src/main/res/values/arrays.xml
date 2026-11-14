@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Vector / LSPosed 管理器把「系统框架」记作 system（system_server），
+         旧版 Xposed 模块传统写 android，上游 LSPosed 会对 legacy 模块做一次
+         android <-> system 互换，Vector 新版则不再保证这层互换。
+         两个都声明，任何一代框架都能把系统框架列为推荐作用域。 -->
     <string-array name="xposed_scope">
+        <item>system</item>
         <item>android</item>
         <item>com.ayaka7452.curtain</item>
     </string-array>

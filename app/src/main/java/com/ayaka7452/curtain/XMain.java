@@ -12,15 +12,15 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 /**
  * LSPosed 入口，见 assets/xposed_init。
  *
- * hook 装载路径对齐原版（该实现已在真机验证可用）：
+ * hook 装载路径：
  *  1) {@link #initZygote} 在 startsSystemServer 时调用 {@code HookImpl.main(null)}，
- *     在 zygote 阶段就把 powerPress hook 装进 system_server。这条路径不依赖
- *     LSPosed 作用域是否勾选「系统框架」，是功能能否生效的关键。
- *     null classLoader 由 XposedHelpers 回落到 boot classloader。
- *  2) {@link #handleLoadPackage} 收到 "android" 时，按原版在 AMS.systemReady 后
- *     用真实 classLoader 补装一次，同时挂 isBeingKeptAwakeLocked（永不睡眠）。
+ *     对齐原版写法。但 Vector / LSPosed 按 scope 注入，zygote 阶段 services.jar
+ *     里的 PhoneWindowManager 尚未加载，这次安装通常命中不了，仅作旧框架兼容。
+ *  2) {@link #handleLoadPackage} 收到 "android" 才是主力路径：只有管理器作用域
+ *     勾选了「系统框架」才会回调，用真实 classLoader 装 powerPress，
+ *     并挂 isBeingKeptAwakeLocked（永不睡眠）；AMS.systemReady 后再补装一次。
  *
- * 原版的 xposedscope 数组是空的 —— 它靠 zygote 注入而不是推荐作用域工作。
+ * xposedscope 同时声明 system / android，保证各代框架都能命中系统框架。
  */
 public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
