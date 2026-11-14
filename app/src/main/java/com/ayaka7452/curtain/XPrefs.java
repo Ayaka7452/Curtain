@@ -152,12 +152,15 @@ public final class XPrefs {
         }
     }
 
-    /** 诊断信息：配置文件是否找得到、读得到。 */
+    /** 诊断信息：配置文件是否找得到、读得到，主开关实际读到了什么值。 */
     public static synchronized String describe() {
+        refresh();
         File f = sFile != null ? sFile : findFile();
         return "file=" + (f == null ? "null" : f.getAbsolutePath())
                 + " exists=" + (f != null && f.exists())
                 + " readable=" + (f != null && f.canRead())
+                + " keys=" + CACHE.size()
+                + " enabled=" + CACHE.get(Prefs.KEY_ENABLED)
                 + " xprefs=" + (sXPrefs != null);
     }
 

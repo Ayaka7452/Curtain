@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import java.lang.reflect.Field;
+import java.util.HashSet;
 import java.util.Set;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -29,7 +30,23 @@ public final class HookImpl {
     /** 连按 / 多重载重复触发的去抖窗口 */
     private static final long DEBOUNCE_MS = 350;
 
+    /**
+     * 电源键入口。原版只挂 {@code PhoneWindowManager.powerPress}；
+     * Android 12+ 短按先到 PowerKeyRule.onPress 再到 powerPress，部分厂商 ROM
+     * 会在 onPress 里直接熄屏而不经过 powerPress，因此补一条兜底入口。
+     * 主路径仍是原版的 powerPress。
+     */
+    private static final String[][] POWER_TARGETS = {
+            {"com.android.server.policy.PhoneWindowManager", "powerPress"},
+            {"com.android.server.policy.PhoneWindowManager$PowerKeyRule", "onPress"},
+            {"com.android.server.policy.SingleKeyGestureDetector$PowerKeyRule", "onPress"},
+    };
+
     private static boolean sPowerInstalled;
+    private static int sPowerHookCount;
+    /** 以「Class 身份 + 方法名」去重，允许不同 classLoader 各自重试安装。 */
+    private static final Set<String> sHookedTargets = new HashSet<>();
+    private static final Set<String> sMissingTargets = new HashSet<>();
     private static boolean sKeepAwakeInstalled;
     private static boolean sScreenOff;
     private static boolean sAnimating;
@@ -52,46 +69,72 @@ public final class HookImpl {
     }
 
     public static synchronized String status() {
-        return "powerHook=" + sPowerInstalled
+        return "powerHooks=" + sPowerHookCount
                 + ", keepAwakeHook=" + sKeepAwakeInstalled
                 + ", classLoader=" + (sClassLoader == null ? "boot" : "system_server")
-                + ", overlay=" + (sOverlay != null && sOverlay.hasContext());
+                + ", overlay=" + (sOverlay != null && sOverlay.hasContext())
+                + ", " + (sClassLoader == null ? "prefs=deferred" : XPrefs.describe());
     }
 
-    /** 原版：findClass(PhoneWindowManager) + hookAllMethods("powerPress")。 */
+    /**
+     * 原版主路径：findClass(PhoneWindowManager) + hookAllMethods("powerPress")。
+     *
+     * 与上一版的两点差别（都是为了修「按电源键完全没反应」）：
+     *  1) 不再用全局 sPowerInstalled 一次性短路。旧写法若 initZygote(null) 阶段
+     *     命中了一个 boot classloader 里的同名类，handleLoadPackage(android) 拿到
+     *     真正的 system_server classLoader 时就直接 return，hook 永远装在错的类上。
+     *     现在按「Class 身份 + 方法名」去重，每个 classLoader 都能重试。
+     *  2) 多挂一个 Android 12+ / 厂商 ROM 的 onPress 兜底入口。
+     */
     private static void installPowerHook(final ClassLoader classLoader) {
-        if (sPowerInstalled) {
-            if (classLoader != null) {
-                sClassLoader = classLoader;
-            }
-            return;
-        }
-        try {
-            Class<?> pwm = XposedHelpers.findClass(
-                    "com.android.server.policy.PhoneWindowManager", classLoader);
-            Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
-                    pwm, "powerPress", powerHook());
-            log("PhoneWindowManager.powerPress hooked=" + hooked.size()
-                    + ", classLoader=" + (classLoader == null ? "boot" : "system_server"));
-            if (hooked.isEmpty()) {
-                log("WARNING: powerPress not found on this ROM");
-                return;
-            }
+        if (classLoader != null) {
             sClassLoader = classLoader;
-            sPowerInstalled = true;
-        } catch (Throwable t) {
-            log("powerPress hook failed -> " + t);
+        }
+        final String loaderTag = classLoader == null ? "boot" : "system_server";
+        for (String[] target : POWER_TARGETS) {
+            final String className = target[0];
+            final String method = target[1];
+            Class<?> clazz;
+            try {
+                clazz = XposedHelpers.findClass(className, classLoader);
+            } catch (Throwable t) {
+                if (sMissingTargets.add(loaderTag + ":" + className)) {
+                    log("power target missing: " + className
+                            + " [" + loaderTag + "] -> " + t);
+                }
+                continue;
+            }
+            String key = System.identityHashCode(clazz) + ":" + method;
+            if (!sHookedTargets.add(key)) {
+                continue;
+            }
+            try {
+                Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
+                        clazz, method, powerHook(className + "." + method));
+                log("hook " + className + "." + method + " -> " + hooked.size()
+                        + " [" + loaderTag + "]");
+                sPowerHookCount += hooked.size();
+            } catch (Throwable t) {
+                // 安装失败时放开去重键，让后续拿到真实 classLoader 时能再试一次
+                sHookedTargets.remove(key);
+                log("hook " + className + "." + method + " failed -> " + t);
+            }
+        }
+        sPowerInstalled = sPowerHookCount > 0;
+        if (!sPowerInstalled) {
+            log("WARNING: no power key hook installed [" + loaderTag + "]");
         }
     }
 
     /** 原版：hookAllMethods(PowerManagerService, "isBeingKeptAwakeLocked")。 */
     private static void installKeepAwakeHook(ClassLoader classLoader) {
-        if (sKeepAwakeInstalled) {
-            return;
-        }
         try {
             Class<?> pms = XposedHelpers.findClass(
                     "com.android.server.power.PowerManagerService", classLoader);
+            String key = System.identityHashCode(pms) + ":isBeingKeptAwakeLocked";
+            if (!sHookedTargets.add(key)) {
+                return;
+            }
             Set<XC_MethodHook.Unhook> hooked = XposedBridge.hookAllMethods(
                     pms, "isBeingKeptAwakeLocked", new XC_MethodHook() {
                         @Override
@@ -113,39 +156,50 @@ public final class HookImpl {
         }
     }
 
-    private static XC_MethodHook powerHook() {
+    private static XC_MethodHook powerHook(final String source) {
         return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                // 原版：直接 reload 配置，power 为 false 就完全不干预
-                boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
-                onEnabledState(enabled);
-                log("power key via " + param.method.getName()
-                        + ", enabled=" + enabled + ", screenOff=" + sScreenOff);
-
+                boolean enabled;
+                try {
+                    // 原版：每次按键都 reload 配置，power 为 false 就完全不干预。
+                    // 这里额外把配置文件的可读状态打进日志，方便判断「没反应」
+                    // 到底是 hook 没命中，还是开关根本没被读到。
+                    enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
+                    log("power key <- " + source + ", enabled=" + enabled
+                            + ", screenOff=" + sScreenOff + ", " + XPrefs.describe());
+                } catch (Throwable t) {
+                    log("power key pre-check failed (" + source + ") -> " + t);
+                    return;
+                }
                 if (!enabled) {
                     return;
                 }
-                // 吞掉原生电源键逻辑（必须同步执行，不能延后）
+                // 同步吞掉原生电源键逻辑。必须尽早 setResult：XposedBridge 在
+                // before hook 抛异常时会继续执行原方法，那正是「普通锁屏」的表现。
                 param.setResult(null);
+                try {
+                    onEnabledState(enabled);
+                    ensureRuntime(param.thisObject);
 
-                ensureRuntime(param.thisObject);
-
-                long now = SystemClock.uptimeMillis();
-                if (sAnimating || now - sLastToggleAt < DEBOUNCE_MS) {
-                    log("power key ignored (debounce / animating)");
-                    return;
-                }
-                sLastToggleAt = now;
-                if (sHandler != null) {
-                    sHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            toggle();
-                        }
-                    });
-                } else {
-                    toggle();
+                    long now = SystemClock.uptimeMillis();
+                    if (sAnimating || now - sLastToggleAt < DEBOUNCE_MS) {
+                        log("power key ignored (debounce / animating)");
+                        return;
+                    }
+                    sLastToggleAt = now;
+                    if (sHandler != null) {
+                        sHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                toggle();
+                            }
+                        });
+                    } else {
+                        toggle();
+                    }
+                } catch (Throwable t) {
+                    log("power hook body failed -> " + t);
                 }
             }
         };

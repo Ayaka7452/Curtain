@@ -25,7 +25,9 @@ hook 运行在 **system_server**。Vector 这类现代框架按 scope 决定向�
 - 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
 - `xposedminversion` 与编译用的 Xposed API 82 stub 一致；Vector 对 classic Xposed 模块没有额外版本要求。
 
-排查时在 Vector 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发、显示电源切换结果。
+按键 hook 主路径仍是原版的 `PhoneWindowManager.powerPress`，另补一条 Android 12+ / 厂商 ROM 的 `PowerKeyRule.onPress` 兜底；每个入口的命中数量都会写进日志。安装按 Class 身份去重，zygote 阶段若装错了类，后续拿到 system_server 的 classLoader 仍会补装。
+
+排查时在 Vector 日志页过滤 `Curtain:`，可看到 hook 安装数量、配置文件读取结果、每次电源键触发（含主开关实际读到的值）、显示电源切换结果。若按键日志里 `enabled=false` 且 `keys=0`，说明 system_server 读不到配置；若完全没有按键日志，说明 hook 没命中当前 ROM 的电源键入口，或作用域没勾系统框架。
 
 ## 使用
 
