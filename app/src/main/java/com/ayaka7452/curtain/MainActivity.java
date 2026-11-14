@@ -110,16 +110,21 @@ public class MainActivity extends Activity {
 
         boolean enabled = mPrefs.getBoolean(Prefs.KEY_ENABLED, false);
         mSwitchEnabled.setChecked(enabled);
-        mCheckKeepAwake.setChecked(mPrefs.getBoolean(Prefs.KEY_KEEP_AWAKE, false));
+        mCheckKeepAwake.setChecked(mPrefs.getBoolean(Prefs.KEY_KEEP_AWAKE,
+                Prefs.DEFAULT_KEEP_AWAKE));
         mCheckKeepAwake.setEnabled(enabled);
 
         int fadeMs = Prefs.fadeMs(mPrefs);
         mSeekFade.setProgress(Prefs.fadeProgress(fadeMs));
         mTvFadeValue.setText(getString(R.string.fade_duration_value, fadeMs));
 
+        // 系统框架标记才是「功能真的生效」的判据。hookSelf 只说明模块进程被注入，
+        // 用户只勾了 Curtain 自己时也会命中，必须区分开，避免假阳性。
         int active = getActiveVersion();
-        if (active == BuildConfig.VERSION_CODE) {
+        if (FrameworkState.isActive(this)) {
             mTvActive.setText(R.string.active_ok);
+        } else if (active == BuildConfig.VERSION_CODE) {
+            mTvActive.setText(R.string.active_framework_missing);
         } else if (active == 0) {
             mTvActive.setText(R.string.active_none);
         } else {

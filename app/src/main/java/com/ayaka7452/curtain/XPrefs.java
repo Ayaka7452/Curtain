@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XSharedPreferences;
 
 /**
@@ -34,6 +35,7 @@ public final class XPrefs {
     private static long sStamp = -1;
     private static long sLastRefreshAt;
     private static long sLastReload;
+    private static String sLastParsedState;
     private static final Map<String, String> CACHE = new HashMap<>();
 
     private XPrefs() {
@@ -125,6 +127,27 @@ public final class XPrefs {
             }
         } catch (Throwable ignored) {
         }
+        // 只在解析结果变化时打日志，避免 powerPress 每次调用都刷屏
+        String enabled = CACHE.get(Prefs.KEY_ENABLED);
+        String state = enabled + "/" + CACHE.size();
+        if (!state.equals(sLastParsedState)) {
+            sLastParsedState = state;
+            XposedBridge.log("Curtain: prefs parsed, enabled=" + enabled
+                    + ", keys=" + CACHE.size() + ", file=" + f.getAbsolutePath());
+            if (CACHE.isEmpty()) {
+                XposedBridge.log("Curtain: WARNING prefs xml is empty or unreadable, "
+                        + "main switch will stay OFF");
+            }
+        }
+    }
+
+    /** 诊断信息：配置文件是否找得到、读得到。 */
+    public static synchronized String describe() {
+        File f = sFile != null ? sFile : findFile();
+        return "file=" + (f == null ? "null" : f.getAbsolutePath())
+                + " exists=" + (f != null && f.exists())
+                + " readable=" + (f != null && f.canRead())
+                + " xprefs=" + (sXPrefs != null);
     }
 
     private static byte[] readAll(File f) throws Exception {

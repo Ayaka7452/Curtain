@@ -32,6 +32,7 @@ public final class DisplayPower {
                 Class<?> clazz = XposedHelpers.findClass(owner, classLoader);
                 XposedHelpers.callStaticMethod(clazz, "setDisplayPowerMode",
                         token, Integer.valueOf(mode));
+                XposedBridge.log("Curtain: setDisplayPowerMode(" + mode + ") via " + owner + " OK");
                 return;
             } catch (Throwable ignored) {
             }

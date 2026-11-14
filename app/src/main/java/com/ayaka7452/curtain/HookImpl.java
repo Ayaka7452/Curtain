@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import java.lang.reflect.Field;
+import java.util.Set;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -14,6 +15,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** system_server 内的电源键 hook：把瞬间硬切改成带渐变的假熄屏。 */
 public final class HookImpl {
 
+    private static final String LOG = "Curtain: ";
     /** 连按 / 多重载重复触发的去抖窗口 */
     private static final long DEBOUNCE_MS = 350;
 
@@ -41,58 +43,86 @@ public final class HookImpl {
         if (sOverlay == null) {
             sOverlay = new FadeOverlay(context, sHandler);
         } else if (context != null && !sOverlay.hasContext()) {
-            // 早期安装拿不到 Context，系统就绪后升级为可挂遮罩的版本
             sOverlay = new FadeOverlay(context, sHandler);
         }
         if (classLoader != null) {
             sClassLoader = classLoader;
         }
-
         if (sInstalled || sClassLoader == null) {
             return;
         }
 
-        try {
-            Class<?> phoneWindowManager = XposedHelpers.findClass(
-                    "com.android.server.policy.PhoneWindowManager", sClassLoader);
-            XposedBridge.hookAllMethods(phoneWindowManager, "powerPress", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    // 早期安装时拿不到系统 Context，这里从 PhoneWindowManager 实例补取一次
-                    if (sOverlay == null || !sOverlay.hasContext()) {
-                        try {
-                            attachContext(findContext(param.thisObject));
-                        } catch (Throwable ignored) {
-                        }
+        XC_MethodHook powerHook = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                // 早期安装时拿不到系统 Context，这里从 PhoneWindowManager 实例补取一次
+                if (sOverlay == null || !sOverlay.hasContext()) {
+                    try {
+                        attachContext(findContext(param.thisObject));
+                    } catch (Throwable ignored) {
                     }
-
-                    boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
-                    onEnabledState(enabled);
-
-                    // 主开关关闭：完全不干预，系统按原生逻辑正常熄屏 / 休眠
-                    if (!enabled) {
-                        return;
-                    }
-                    // 开启时吞掉原生电源键逻辑，避免系统真的进入休眠
-                    param.setResult(null);
-
-                    long now = SystemClock.uptimeMillis();
-                    if (sAnimating || now - sLastToggleAt < DEBOUNCE_MS) {
-                        return;
-                    }
-                    sLastToggleAt = now;
-                    sHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            toggle();
-                        }
-                    });
                 }
-            });
-            sInstalled = true;
+
+                boolean enabled = XPrefs.getBoolean(Prefs.KEY_ENABLED, false);
+                onEnabledState(enabled);
+                log("power key via " + param.method.getName()
+                        + ", enabled=" + enabled + ", screenOff=" + sScreenOff);
+
+                // 主开关关闭：完全不干预，系统按原生逻辑正常熄屏 / 休眠
+                if (!enabled) {
+                    return;
+                }
+                // 开启时吞掉原生电源键逻辑，避免系统真的进入休眠
+                param.setResult(null);
+
+                long now = SystemClock.uptimeMillis();
+                if (sAnimating || now - sLastToggleAt < DEBOUNCE_MS) {
+                    log("power key ignored (debounce / animating)");
+                    return;
+                }
+                sLastToggleAt = now;
+                sHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toggle();
+                    }
+                });
+            }
+        };
+
+        int total = 0;
+        try {
+            Class<?> pwm = XposedHelpers.findClass(
+                    "com.android.server.policy.PhoneWindowManager", sClassLoader);
+            Set<XC_MethodHook.Unhook> hooked =
+                    XposedBridge.hookAllMethods(pwm, "powerPress", powerHook);
+            total += hooked.size();
+            log("PhoneWindowManager.powerPress hooked=" + hooked.size());
+            if (hooked.isEmpty()) {
+                log("WARNING: powerPress not found on this ROM");
+            }
         } catch (Throwable t) {
-            XposedBridge.log(t);
+            log("powerPress hook failed -> " + t);
         }
+
+        // Android 12+ 电源键由 SingleKeyGestureDetector 分发到 PowerKeyRule.onPress，
+        // 部分 ROM 改写后不再经过 powerPress。这里用同一回调兜底，去抖保证只切换一次。
+        try {
+            Class<?> rule = XposedHelpers.findClass(
+                    "com.android.server.policy.PhoneWindowManager$PowerKeyRule", sClassLoader);
+            Set<XC_MethodHook.Unhook> hooked =
+                    XposedBridge.hookAllMethods(rule, "onPress", powerHook);
+            total += hooked.size();
+            log("PowerKeyRule.onPress hooked=" + hooked.size());
+        } catch (Throwable t) {
+            log("PowerKeyRule fallback unavailable -> " + t);
+        }
+
+        if (total == 0) {
+            log("ERROR: no power key hook installed, Curtain will have no effect");
+            return;
+        }
+        sInstalled = true;
     }
 
     /** 系统 Context 到位后，把遮罩与配置兜底通道升级到可用状态。 */
@@ -135,6 +165,7 @@ public final class HookImpl {
             return;
         }
         sLastEnabled = enabled;
+        log("enabled state -> " + enabled);
         if (sHandler == null) {
             return;
         }
@@ -161,6 +192,8 @@ public final class HookImpl {
 
         int fadeMs = XPrefs.getInt(Prefs.KEY_FADE_MS, Prefs.DEFAULT_FADE_MS);
         int duration = Math.max(Prefs.MIN_FADE_MS, Math.min(Prefs.MAX_FADE_MS, fadeMs));
+        log("toggle -> " + (sScreenOff ? "wake" : "fake-sleep")
+                + ", fade=" + duration + "ms, overlay=" + (sOverlay != null && sOverlay.hasContext()));
 
         try {
             if (!sScreenOff) {
@@ -194,8 +227,12 @@ public final class HookImpl {
                 });
             }
         } catch (Throwable t) {
-            XposedBridge.log(t);
+            XposedBridge.log(LOG + "toggle failed -> " + t);
             sAnimating = false;
         }
+    }
+
+    private static void log(String msg) {
+        XposedBridge.log(LOG + msg);
     }
 }

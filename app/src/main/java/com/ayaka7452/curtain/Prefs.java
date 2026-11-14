@@ -17,6 +17,9 @@ public final class Prefs {
     /** 息屏 / 开屏渐变时长，单位毫秒。 */
     public static final String KEY_FADE_MS = "fade_ms";
 
+    /** 保持系统唤醒默认开启：主开关一开就联动生效，避免「开了却还是正常锁屏」。 */
+    public static final boolean DEFAULT_KEEP_AWAKE = true;
+
     public static final int MIN_FADE_MS = 100;
     public static final int MAX_FADE_MS = 500;
     public static final int DEFAULT_FADE_MS = 220;
