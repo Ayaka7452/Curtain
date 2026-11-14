@@ -241,7 +241,10 @@ public final class HookImpl {
             sOverlay = new FadeOverlay(context, sHandler);
         }
         XPrefs.attach(context);
-        FrameworkState.mark(context);
+        // 把 system_server 内部状态（hook 数量、配置可读性、ROM 版本）带回给 App，
+        // 真机出问题时长按主界面状态行即可看到，不用再去抓框架日志。
+        FrameworkState.mark(context,
+                "Android " + android.os.Build.VERSION.SDK_INT + ", " + status());
     }
 
     /** 从系统服务实例（或其父类）里找 Context 字段，对齐原版 getContext()。 */

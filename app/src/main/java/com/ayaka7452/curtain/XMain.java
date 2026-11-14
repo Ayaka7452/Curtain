@@ -100,7 +100,7 @@ public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         try {
             Context early = HookImpl.tryEarlyContext(lpparam.classLoader);
             if (early != null) {
-                FrameworkState.mark(early);
+                FrameworkState.mark(early, null);
                 log("early system context OK");
             }
         } catch (Throwable ignored) {

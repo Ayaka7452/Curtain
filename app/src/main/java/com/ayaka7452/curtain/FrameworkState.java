@@ -18,6 +18,8 @@ public final class FrameworkState {
 
     private static final String KEY = "curtain_framework";
     private static final String BOOT_COUNT = "boot_count";
+    /** system_server 侧内部诊断串（hook 数量、配置可读性等），App 长按状态行查看。 */
+    private static final String KEY_DIAG = "curtain_diag";
 
     private FrameworkState() {
     }
@@ -31,14 +33,26 @@ public final class FrameworkState {
         return BuildConfig.VERSION_CODE + ":" + boot;
     }
 
-    /** system_server 侧调用。写不进去也不影响功能，只影响自检显示。 */
-    public static void mark(Context context) {
+    /** system_server 侧调用。diag 为内部诊断串，写不进去也不影响功能。 */
+    public static void mark(Context context, String diag) {
         if (context == null) {
             return;
         }
         try {
             Settings.Global.putString(context.getContentResolver(), KEY, expected(context));
+            if (diag != null && diag.length() > 0) {
+                Settings.Global.putString(context.getContentResolver(), KEY_DIAG, diag);
+            }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** App 侧：读 system_server 写回的内部诊断串；没有返回 null，调用方自行处理。 */
+    public static String diagnostic(Context context) {
+        try {
+            return Settings.Global.getString(context.getContentResolver(), KEY_DIAG);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

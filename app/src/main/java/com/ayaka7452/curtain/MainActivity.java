@@ -13,6 +13,7 @@ import android.widget.CompoundButton;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
@@ -111,6 +112,20 @@ public class MainActivity extends Activity {
                 mSeekFade.setProgress(Prefs.fadeProgress(Prefs.DEFAULT_FADE_MS));
                 mTvFadeValue.setText(getString(R.string.fade_duration_value,
                         Prefs.DEFAULT_FADE_MS));
+            }
+        });
+
+        // 长按状态行：直接看 system_server 写回的内部诊断（hook 数量、配置可读性、
+        // ROM 版本），省去抓框架日志。诊断未写入时静默，不弹任何东西。
+        mTvActive.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                String diag = FrameworkState.diagnostic(MainActivity.this);
+                if (diag == null || diag.length() == 0) {
+                    return false;
+                }
+                Toast.makeText(MainActivity.this, diag, Toast.LENGTH_LONG).show();
+                return true;
             }
         });
     }
