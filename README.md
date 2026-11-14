@@ -28,24 +28,25 @@ hook 侧实现（装载路径、电源键拦截、永不睡眠、配置读写）
 
 ## 作用域（Vector / LSPosed 必读）
 
-hook 运行在 **system_server**，模块必须被注入系统框架才会生效：**在管理器里启用 Curtain 并勾选「系统框架」作用域**，然后**重启设备**。
+hook 运行在 **system_server**，模块必须被注入系统框架才会生效：**在管理器里启用 Curtain，点「使用模块请求的作用域」（或手动勾选「系统框架」与「Curtain」）**，然后**重启设备**。
 
-- 与旧模块一致，`xposedscope` 声明为**空数组**（不推荐任何作用域），需要手动勾选「系统框架」。
+- v1.1.1 起 `xposedscope` 声明 **系统框架（`system` / `android`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException（弹窗）。声明后一键勾齐。
 - 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
-- `xposedminversion` 声明 93，与旧模块一致。
+- `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——所以未启用时打开 App 弹「写入配置被限制」属正常现象，启用模块并重启后即消失。
+- 与旧模块的声明差异（空数组 → 非空）是实测验证的必要修改：旧模块的空作用域在 Vector 上同样无法工作。
 
 排查时在管理器日志页过滤模块包名（`com.ayaka7452.curtain::curtain::...` 格式），可看到 `package:` / `process:` 回调、`main: Hook success`、每次电源键的 `beforeHookedMethod: power is true/false` 与 `replace success`。完全没有 `package:android` 回调 = 作用域没勾系统框架；有回调但没有 `Hook success` = 类没找到；`power is false` = 配置没读到。
 
 ## 使用
 
 - 环境：Android 8.1（API 27）及以上，Vector 或 LSPosed。
-- 在管理器中启用 Curtain，作用域勾选 **系统框架**，然后**重启设备**。
+- 在管理器中启用 Curtain，点「使用模块请求的作用域」或手动勾选 **系统框架 + Curtain**，然后**重启设备**。
 - 打开 Curtain，确认顶部显示「模块已生效」，再打开「启用 Curtain」。模块未激活或版本不匹配时所有开关、滑杆与磁贴都不可操作，避免误以为已经生效。
 - 「保持系统唤醒」默认开启：主开关一开即联动生效；关掉主开关则完全交还系统。
 - 渐变时长可在 100–500 ms 调整，点「恢复默认」回到 220 ms。
 - 可用快速设置磁贴或主界面开关控制；也可用 shell 命令控制：
   `am start -n com.ayaka7452.curtain/.MainActivity --ez power true/false`
-- 若系统拒绝 MODE_WORLD_READABLE（部分框架/系统会限制），App 会弹窗提示，此时配置写不进去、模块不生效；与旧模块行为一致。
+- 模块未启用时打开 App 会弹「写入配置被限制」提示：这表示模块进程尚未被框架注入（`MODE_WORLD_READABLE` 依赖框架 hook），启用模块并重启后即恢复正常。
 
 ## 构建
 

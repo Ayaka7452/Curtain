@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 与旧模块完全一致：推荐作用域声明为空。
-         启用模块后在管理器作用域里手动勾选「系统框架」并重启设备生效。 -->
+    <!-- 不能照抄旧模块的空数组：Vector/LSPosed 对空作用域的模块
+         「启用但不注入任何进程」（含模块自身进程），导致 hookSelf 不跑
+         （App 显示未激活）且 MODE_WORLD_READABLE 写配置抛 SecurityException。
+         声明出来后，启用模块时「使用模块请求的作用域」可一键勾齐：
+         system / android = 系统框架（legacy 回调名），Curtain 自身 = 激活检测。 -->
     <array name="scope">
+        <item>system</item>
+        <item>android</item>
+        <item>com.ayaka7452.curtain</item>
     </array>
 </resources>
