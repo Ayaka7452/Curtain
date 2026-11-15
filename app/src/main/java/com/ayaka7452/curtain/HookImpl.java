@@ -1,5 +1,6 @@
 package com.ayaka7452.curtain;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.os.Handler;
 import android.os.IBinder;
@@ -33,6 +34,7 @@ public final class HookImpl {
     private static Handler sHandler;
     private static FadeOverlay sOverlay;
     private static boolean sAnimating;
+    private static Context sSystemContext;
 
     private HookImpl() {
     }
@@ -76,20 +78,21 @@ public final class HookImpl {
                                 enabledKnown = true;
                                 lastEnabled = enabled;
 
-                                // 系统本就息屏（正常锁屏 / 超时灭屏 / AOD，wakefulness
-                                // 非 AWAKE）：不再叠加遮罩，复位假状态并放行原生电源键
-                                // （正常唤醒）。假息屏只关 display power mode、不动
-                                // wakefulness，isInteractive 仍为 true，不受影响。
-                                if (!isInteractive()) {
-                                    XUtils.xLog(TAG,
-                                            "beforeHookedMethod: system asleep, pass through");
-                                    if (sOverlay != null && sHandler != null) {
-                                        sHandler.post(new Runnable() {
-                                            @Override
-                                            public void run() {
-                                                sOverlay.cancel();
-                                            }
-                                        });
+                                // 放行规则（用户拍板的状态机）：
+                                //  1) 系统息屏中（wakefulness 非 AWAKE）：交给系统点亮；
+                                //  2) 锁屏界面显示中（keyguard showing，含解锁后
+                                //     未再进入 App 的亮屏）：电源键交给系统原生亮灭；
+                                //  3) 其余（解锁状态亮屏）：投递 / 取消黑膜。
+                                // 假息屏只关 display power mode、不动 wakefulness，
+                                // isInteractive 仍为 true 且 keyguard 不显示，不受影响。
+                                // 放行前同步清掉残留黑膜（SF 事务可跨线程同步执行），
+                                // 系统点亮锁屏的瞬间不会闪出全黑遮罩。
+                                if (!isInteractive() || isKeyguardShowing()) {
+                                    XUtils.xLog(TAG, "beforeHookedMethod: pass through ("
+                                            + "interactive=" + isInteractive()
+                                            + ", keyguard=" + isKeyguardShowing() + ")");
+                                    if (sOverlay != null) {
+                                        sOverlay.cancel();
                                     }
                                     sAnimating = false;
                                     mode = 0;
@@ -162,9 +165,29 @@ public final class HookImpl {
         if (context == null) {
             return;
         }
+        sSystemContext = context;
         ensureHandler();
         if (sHandler != null && sOverlay == null) {
             sOverlay = new FadeOverlay(context, sHandler);
+        }
+    }
+
+    /**
+     * 锁屏界面是否显示中（含倒计时息屏前的亮屏锁屏）。KeyguardManager 为
+     * public API，在 system_server 内查询 SystemUI 的 keyguard 状态；
+     * context 未就绪时按未锁屏处理（黑膜逻辑照常）。
+     */
+    static boolean isKeyguardShowing() {
+        try {
+            if (sSystemContext == null) {
+                return false;
+            }
+            KeyguardManager km = (KeyguardManager) sSystemContext.getSystemService(
+                    Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardShowing();
+        } catch (Throwable th) {
+            XUtils.xLog(TAG, "isKeyguardShowing:", th);
+            return false;
         }
     }
 

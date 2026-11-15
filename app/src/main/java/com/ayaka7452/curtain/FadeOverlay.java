@@ -1,45 +1,44 @@
 package com.ayaka7452.curtain;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.SurfaceControl;
+import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
-import android.view.SurfaceControl;
-
-import de.robv.android.xposed.XposedHelpers;
 
 /**
  * 系统层黑色遮罩，用逐帧 alpha 实现快速渐变。
  *
- * 首选 SurfaceControl solid-color 图层（system_server 有 ACCESS_SURFACE_FLINGER）：
- * 直接在 SurfaceFlinger 建 layer，z 序设到极大值，必然压住包括状态栏 / 通知
- * 面板在内的所有 WMS 窗口——WMS 窗口遮罩（旧实现）压不住 Android 12+ 的
- * NotificationShade，息屏渐变时状态栏时钟信号会一直亮到 display 断电瞬间，
- * 用户看到「状态栏瞬间熄灭/点亮」。SurfaceControl 方案没有这个问题。
+ * 首选 SurfaceControl buffer 图层（仿系统锁屏灭屏动画 ColorFade 的实现）：
+ * createSurface 画真实黑色 buffer，z 序取 ColorFade 同款的 0x40000000——
+ * 这是经过系统验证能盖住状态栏 / 通知面板的层级（上一版 solid-color 图层
+ * 缺 buffer 根本不渲染，WMS 窗口遮罩又压不住 Android 12+ 的
+ * NotificationShade，两种失败形态都是「只有内容瞬间变黑」）。
+ * Transaction 可跨线程调用，因此息屏 / 放行路径可以同步移除遮罩，
+ * 系统点亮锁屏的瞬间不会闪出残留的全黑遮罩。
  *
- * API < 29（无 Transaction.setColor）或 SurfaceControl 建层失败时，退回旧
- * WMS 窗口遮罩（TYPE_SYSTEM_ERROR 等，从高到低尝试）。
+ * API < 29 或 SurfaceControl 建层失败时，退回 WMS 窗口遮罩（该路径受
+ * ViewRootImpl 线程约束，移除需回到创建线程；且压不住状态栏，仅作兜底）。
  *
  * 息屏时先渐变到全黑再关显示电源，遮罩保留；开屏时点亮显示后直接在已有
  * 遮罩上淡出、结束才移除——保留是关键：新建图层到首次合成有延迟，点亮
  * 显示不能等它，已有图层没有这个延迟，开屏不会先闪出原画面再变黑。
- *
- * 注意：遮罩必须是半透明合成（solid color layer 的 alpha），不透明的话
- * 渐变会退化成一瞬间全黑。若系统不允许挂载遮罩，fadeTo 会立刻回调，
- * 由调用方退化为瞬间切换，功能不丢。
  */
 public final class FadeOverlay {
 
     private static final String TAG = "Curtain";
     private static final int FRAME_MS = 16;
 
-    /** SurfaceFlinger z 序：远超 WMS 任何窗口的层级。 */
-    private static final int MASK_LAYER = 1 << 25;
+    /** SurfaceFlinger z 序：ColorFade 同款，系统验证可盖住状态栏。 */
+    private static final int MASK_LAYER = 0x40000000;
 
     private final Context mContext;
     private final Handler mHandler;
@@ -48,8 +47,9 @@ public final class FadeOverlay {
     private final int mMaskWidth;
     private final int mMaskHeight;
 
-    /** SurfaceControl 路径的图层。 */
+    /** SurfaceControl 路径：图层 + 可画 buffer 的 Surface。 */
     private SurfaceControl mSc;
+    private Surface mSurface;
 
     /** WMS 窗口兜底路径。 */
     private View mView;
@@ -63,7 +63,7 @@ public final class FadeOverlay {
         mWindowManager = context == null
                 ? null
                 : (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        // solid color layer 需要 Transaction.setColor（API 29+）。
+        // buffer 图层 + createSurface 需要 API 29+。
         mUseSurfaceControl = Build.VERSION.SDK_INT >= 29;
         // 取最长边做正方形遮罩：任意旋转方向下都能覆盖全屏（含状态栏）。
         if (context != null) {
@@ -98,7 +98,7 @@ public final class FadeOverlay {
     }
 
     private void ensureMask() {
-        if (mSc != null || mView != null || mContext == null) {
+        if (hasMask() || mContext == null) {
             return;
         }
         if (mUseSurfaceControl) {
@@ -106,15 +106,23 @@ public final class FadeOverlay {
                 SurfaceControl sc = new SurfaceControl.Builder()
                         .setName(TAG)
                         .setBufferSize(mMaskWidth, mMaskHeight)
+                        .setFormat(PixelFormat.TRANSLUCENT)
                         .build();
-                // Transaction.setColor 是 hide API（编译 SDK 不可见），反射调用。
+                Surface surface = sc.createSurface();
+                Canvas canvas = surface.lockCanvas(null);
+                try {
+                    canvas.drawColor(Color.BLACK);
+                } finally {
+                    surface.unlockCanvasAndPost(canvas);
+                }
+                // 事务：最高层级 + 显示 + 当前 alpha。
                 SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
-                XposedHelpers.callMethod(tr, "setLayer", sc, MASK_LAYER);
-                XposedHelpers.callMethod(tr, "setColor", sc,
-                        new float[]{0f, 0f, 0f});
+                tr.setLayer(sc, MASK_LAYER);
                 tr.setAlpha(sc, mAlpha);
+                tr.show(sc);
                 tr.apply();
                 mSc = sc;
+                mSurface = surface;
                 return;
             } catch (Throwable t) {
                 Log.w(TAG, "surface control mask rejected, fallback to window", t);
@@ -143,12 +151,16 @@ public final class FadeOverlay {
         Log.w(TAG, "cannot attach fade mask, falling back to instant switch");
     }
 
+    private boolean hasMask() {
+        return mSc != null || mView != null;
+    }
+
     private void setMaskAlpha(float alpha) {
         if (mSc != null) {
             try {
-                new SurfaceControl.Transaction()
-                        .setAlpha(mSc, alpha)
-                        .apply();
+                SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
+                tr.setAlpha(mSc, alpha);
+                tr.apply();
             } catch (Throwable t) {
                 Log.w(TAG, "sc alpha failed", t);
             }
@@ -157,26 +169,45 @@ public final class FadeOverlay {
         }
     }
 
+    /**
+     * 移除遮罩。SurfaceControl 路径任意线程可同步执行（SF 事务无线程约束）；
+     * WMS 窗口路径受 ViewRootImpl 线程约束，非创建线程时转投 handler。
+     */
     private void removeMask() {
         if (mSc != null) {
             try {
-                // Transaction.remove 是 hide API，反射调用。
-                SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
-                XposedHelpers.callMethod(tr, "remove", mSc);
-                tr.apply();
+                mSurface.release();
+                mSc.release();
             } catch (Throwable t) {
-                Log.w(TAG, "remove sc failed", t);
+                Log.w(TAG, "release sc failed", t);
             }
+            mSurface = null;
             mSc = null;
         }
         if (mView != null && mWindowManager != null) {
-            try {
-                mWindowManager.removeView(mView);
-            } catch (Throwable t) {
-                Log.w(TAG, "remove overlay failed", t);
+            boolean onMaskThread = Looper.myLooper() == mHandler.getLooper();
+            if (onMaskThread) {
+                try {
+                    mWindowManager.removeView(mView);
+                } catch (Throwable t) {
+                    Log.w(TAG, "remove overlay failed", t);
+                }
+                mView = null;
+            } else {
+                final View victim = mView;
+                mView = null;
+                mHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            mWindowManager.removeView(victim);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "remove overlay failed", t);
+                        }
+                    }
+                });
             }
         }
-        mView = null;
     }
 
     /** 立刻铺满黑（开屏路径：遮罩已在屏上时无新建延迟）。 */
@@ -191,7 +222,7 @@ public final class FadeOverlay {
     public void fadeTo(final float target, final int durationMs, final Runnable onEnd) {
         ensureMask();
         cancelPending();
-        if (mSc == null && mView == null) {
+        if (!hasMask()) {
             if (onEnd != null) {
                 onEnd.run();
             }
@@ -207,7 +238,7 @@ public final class FadeOverlay {
             public void run() {
                 boolean done;
                 try {
-                    if (mSc == null && mView == null) {
+                    if (!hasMask()) {
                         done = true;
                     } else {
                         float t = Math.min(1f,
@@ -246,7 +277,10 @@ public final class FadeOverlay {
         }
     }
 
-    /** 取消动画并移除遮罩，不触发完成回调。用于主开关关闭或开屏淡出完成后的复位。 */
+    /**
+     * 取消动画并移除遮罩，不触发完成回调。用于主开关关闭、系统放行（锁屏 /
+     * 息屏接管）或开屏淡出完成后的复位。SurfaceControl 路径同步生效。
+     */
     public void cancel() {
         cancelPending();
         removeMask();
