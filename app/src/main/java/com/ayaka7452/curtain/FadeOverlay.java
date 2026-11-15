@@ -14,6 +14,8 @@ import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
 
+import de.robv.android.xposed.XposedHelpers;
+
 /**
  * 系统层黑色遮罩，用逐帧 alpha 实现快速渐变。
  *
