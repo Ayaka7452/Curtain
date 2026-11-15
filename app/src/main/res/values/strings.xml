@@ -2,7 +2,7 @@
 <resources>
     <!-- Default (English) strings; Chinese lives in values-zh.
          The module name and description are localized too:
-         幕布 / Curtain, 永不休眠却不想屏幕亮着 / Stay awake with screen off. -->
+         Curtain / 幕布, Stay awake with screen off. / 永不休眠却不想屏幕亮着 -->
     <string name="app_name">Curtain</string>
     <string name="tile_label">Curtain</string>
     <string name="xposed_description">Stay awake with screen off.</string>
@@ -11,26 +11,23 @@
     <string name="status_ok">Active</string>
     <string name="status_ok_desc">Hooked into the system framework. Press the power key to toggle the blackout mask.</string>
     <string name="status_none">Inactive</string>
-    <string name="status_none_desc">Enable Curtain in Vector/LSPosed, apply the recommended scope (including \"System Framework\"), then reboot.</string>
+    <string name="status_none_desc">Enable Curtain in Vector/LSPosed, check System Framework in the scope, then reboot.</string>
     <string name="status_mismatch">Version mismatch</string>
-    <string name="status_mismatch_desc">Reboot the device once to finish activation.</string>
+    <string name="status_mismatch_desc">Reboot to finish activation.</string>
 
     <string name="section_features">Features</string>
     <string name="sw_enabled">Enable Curtain</string>
     <string name="sw_enabled_tip">When on, locking the screen covers it with a black mask while the phone keeps working.</string>
     <string name="sw_keep_awake">Stay awake</string>
-    <string name="sw_keep_awake_tip">When checked, the system stays awake after screen-off so background work keeps running.</string>
+    <string name="sw_keep_awake_tip">The system stays awake after screen-off, so background work keeps running.</string>
     <string name="fade_duration">Fade duration</string>
     <string name="fade_duration_value">%d ms</string>
     <string name="fade_reset">Reset</string>
 
-    <string name="section_tips">Usage</string>
-    <string name="tips_body">Also available as a quick-settings tile, or via shell:\nam start -n com.ayaka7452.curtain/.MainActivity --ez power true/false\nScope changes require a reboot.</string>
-
     <string name="section_about">About</string>
-    <string name="about_body">Developed by &lt;a href="https://github.com/Ayaka7452"&gt;Ayaka7452&lt;/a&gt;. Fade to black on the power key, keep the system running; press again to fade back. No network permission, no tracking.</string>
+    <string name="about_version">Version %s</string>
+    <string name="about_body"><![CDATA[Developed by <a href="https://github.com/Ayaka7452">Ayaka7452</a>. Press the power key to fade the screen to black, press again to fade back. No network permission, no data collection.]]></string>
 
     <string name="failed_tips">Failed to write config — module may not be active</string>
     <string name="disable_sleep_error_tips">Failed to write setting — module may not be active</string>
-    <string name="success_tips">Done</string>
 </resources>

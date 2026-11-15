@@ -5,8 +5,8 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- Pinned app bar: the single module name lives here, version as
-         subtitle — no repeated titles, no version line under the name. -->
+    <!-- Pinned app bar: the single module name lives here. Version goes to
+         the About card, no subtitle, no repeated titles. -->
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
@@ -210,30 +210,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ================= 使用提示 ================= -->
-            <TextView
-                style="@style/SectionHeader"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/section_tips" />
-
-            <com.google.android.material.card.MaterialCardView
-                style="@style/GroupCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="16dp"
-                    android:text="@string/tips_body"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?android:attr/textColorSecondary"
-                    android:lineSpacingExtra="3dp" />
-            </com.google.android.material.card.MaterialCardView>
-
             <!-- ================= 关于 ================= -->
             <TextView
                 style="@style/SectionHeader"
@@ -248,15 +224,29 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
-                <TextView
-                    android:id="@+id/tv_about"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:padding="16dp"
-                    android:text="@string/about_body"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColorLink="?attr/colorPrimary"
-                    android:lineSpacingExtra="3dp" />
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <!-- Dynamic version line: BuildConfig.VERSION_NAME, set in code. -->
+                    <TextView
+                        android:id="@+id/tv_version"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?attr/textAppearanceTitleSmall"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_about"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColorLink="?attr/colorPrimary"
+                        android:lineSpacingExtra="3dp" />
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <Space

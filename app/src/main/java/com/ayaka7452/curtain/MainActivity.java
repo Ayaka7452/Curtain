@@ -1,7 +1,6 @@
 package com.ayaka7452.curtain;
 
 import android.content.ComponentName;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -32,7 +31,7 @@ import com.google.android.material.materialswitch.MaterialSwitch;
  *    静默降级为只读界面；
  *  - 保持系统唤醒为独立开关，与主开关互不联动；
  *  - 未激活 / 版本不匹配时锁定全部配置控件（避免误以为已生效）；
- *  - 渐变时长滑杆与恢复默认；支持 am start --ez power 的外部开关。
+ *  - 渐变时长滑杆与恢复默认。
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -64,9 +63,6 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        ((TextView) findViewById(R.id.tv_about)).setMovementMethod(
-                android.text.method.LinkMovementMethod.getInstance());
-
         bindViews();
         bindListeners();
     }
@@ -88,9 +84,18 @@ public class MainActivity extends AppCompatActivity {
         mTvFadeValue = findViewById(R.id.tv_fade_value);
         mFadeReset = findViewById(R.id.tv_fade_reset);
 
-        // 版本号放工具栏副标题，主界面不再有第二行标题 / 版本行。
-        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar);
-        toolbar.setSubtitle("v" + BuildConfig.VERSION_NAME);
+        // 版本号只出现在关于卡（工具栏仅模块名，不加副标题）。
+        TextView tvVersion = findViewById(R.id.tv_version);
+        tvVersion.setText(getString(R.string.about_version,
+                "v" + BuildConfig.VERSION_NAME));
+
+        // 关于正文带 GitHub 链接：CDATA 资源需 fromHtml 解析成可点击 Span。
+        TextView tvAbout = findViewById(R.id.tv_about);
+        tvAbout.setText(android.text.Html.fromHtml(
+                getString(R.string.about_body),
+                android.text.Html.FROM_HTML_MODE_LEGACY));
+        tvAbout.setMovementMethod(
+                android.text.method.LinkMovementMethod.getInstance());
     }
 
     private void bindListeners() {
@@ -178,19 +183,6 @@ public class MainActivity extends AppCompatActivity {
             mTvFadeValue.setText(getString(R.string.fade_duration_value, fadeMs));
             mSwitchKeepAwake.setChecked(xConf.getBoolean(Prefs.KEY_KEEP_AWAKE,
                     Prefs.DEFAULT_KEEP_AWAKE));
-
-            // 外部 shell 控制（对齐旧模块）：am start --ez power true/false
-            if (getIntent().hasExtra(Prefs.KEY_ENABLED)) {
-                boolean value = getIntent().getBooleanExtra(Prefs.KEY_ENABLED, false);
-                if (!Prefs.setEnabled(this, value)) {
-                    toast(getString(R.string.failed_tips));
-                } else {
-                    toast(getString(R.string.success_tips));
-                }
-                requestTileRefresh();
-                finish();
-                return;
-            }
 
             mSwitchEnabled.setChecked(xConf.getBoolean(Prefs.KEY_ENABLED, false));
         } else {
