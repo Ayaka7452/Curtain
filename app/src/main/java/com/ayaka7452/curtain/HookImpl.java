@@ -173,18 +173,28 @@ public final class HookImpl {
     }
 
     /**
-     * 锁屏界面是否显示中（含倒计时息屏前的亮屏锁屏）。KeyguardManager 为
-     * public API，在 system_server 内查询 SystemUI 的 keyguard 状态；
-     * context 未就绪时按未锁屏处理（黑膜逻辑照常）。
+     * 锁屏界面是否显示中（含倒计时息屏前的亮屏锁屏）。isKeyguardShowing 是
+     * hide API（编译 SDK 不可见），反射调用，失败时退回 public 的
+     * isKeyguardLocked；context 未就绪时按未锁屏处理（黑膜逻辑照常）。
      */
     static boolean isKeyguardShowing() {
+        KeyguardManager km = null;
         try {
             if (sSystemContext == null) {
                 return false;
             }
-            KeyguardManager km = (KeyguardManager) sSystemContext.getSystemService(
+            km = (KeyguardManager) sSystemContext.getSystemService(
                     Context.KEYGUARD_SERVICE);
-            return km != null && km.isKeyguardShowing();
+            if (km == null) {
+                return false;
+            }
+            Boolean showing = (Boolean) XposedHelpers.callMethod(km, "isKeyguardShowing");
+            return showing != null && showing;
+        } catch (Throwable ignored) {
+            // 反射失败退回 public API
+        }
+        try {
+            return km != null && km.isKeyguardLocked();
         } catch (Throwable th) {
             XUtils.xLog(TAG, "isKeyguardShowing:", th);
             return false;

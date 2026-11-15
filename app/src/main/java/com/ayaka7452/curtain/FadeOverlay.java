@@ -108,7 +108,8 @@ public final class FadeOverlay {
                         .setBufferSize(mMaskWidth, mMaskHeight)
                         .setFormat(PixelFormat.TRANSLUCENT)
                         .build();
-                Surface surface = sc.createSurface();
+                // createSurface / Transaction.show 是 hide API（编译 SDK 不可见），反射调用。
+                Surface surface = (Surface) XposedHelpers.callMethod(sc, "createSurface");
                 Canvas canvas = surface.lockCanvas(null);
                 try {
                     canvas.drawColor(Color.BLACK);
@@ -119,7 +120,7 @@ public final class FadeOverlay {
                 SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
                 tr.setLayer(sc, MASK_LAYER);
                 tr.setAlpha(sc, mAlpha);
-                tr.show(sc);
+                XposedHelpers.callMethod(tr, "show", sc);
                 tr.apply();
                 mSc = sc;
                 mSurface = surface;
