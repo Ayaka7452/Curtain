@@ -1,31 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Default (English) strings; Chinese lives in values-zh.
+         The module name and description are localized too:
+         幕布 / Curtain, 永不休眠却不想屏幕亮着 / Stay awake with screen off. -->
     <string name="app_name">Curtain</string>
     <string name="tile_label">Curtain</string>
-    <string name="module_description">Fade to black, stay awake — an LSPosed module by Ayaka7452</string>
+    <string name="xposed_description">Stay awake with screen off.</string>
 
-    <string name="group_module">模块</string>
-    <string name="switch_enabled">启用 Curtain</string>
-    <string name="switch_enabled_desc">开启后按电源键会渐变息屏，屏幕变黑但系统继续运行</string>
-    <string name="active_ok">模块已生效</string>
-    <string name="active_none">未激活：请在 LSPosed 启用 Curtain，作用域勾选「系统框架」并重启设备</string>
-    <string name="active_mismatch">模块版本不匹配，重启一次即可</string>
+    <string name="section_status">Module status</string>
+    <string name="status_ok">Active</string>
+    <string name="status_ok_desc">Hooked into the system framework. Press the power key to toggle the blackout mask.</string>
+    <string name="status_none">Inactive</string>
+    <string name="status_none_desc">Enable Curtain in Vector/LSPosed, apply the recommended scope (including \"System Framework\"), then reboot.</string>
+    <string name="status_mismatch">Version mismatch</string>
+    <string name="status_mismatch_desc">Reboot the device once to finish activation.</string>
 
-    <string name="not_supported">当前系统不允许 Curtain 写入配置（MODE_WORLD_READABLE 被限制）：通常是框架版本过旧或模块未生效。请更新 LSPosed/Vector 并启用模块后重试。</string>
-    <string name="ignore">忽略</string>
-    <string name="failed_tips">写入失败</string>
-    <string name="disable_sleep_error_tips">设置写入失败</string>
-    <string name="success_tips">成功</string>
-
-    <string name="group_behavior">行为</string>
-    <string name="check_keep_awake">保持系统唤醒（永不睡眠）</string>
-    <string name="check_keep_awake_desc">仅在 Curtain 开启时生效；关闭 Curtain 后完全交还系统，屏幕正常熄灭</string>
-    <string name="fade_duration">渐变时长</string>
+    <string name="section_features">Features</string>
+    <string name="sw_enabled">Enable Curtain</string>
+    <string name="sw_enabled_tip">When on, locking the screen covers it with a black mask while the phone keeps working.</string>
+    <string name="sw_keep_awake">Stay awake</string>
+    <string name="sw_keep_awake_tip">When checked, the system stays awake after screen-off so background work keeps running.</string>
+    <string name="fade_duration">Fade duration</string>
     <string name="fade_duration_value">%d ms</string>
-    <string name="fade_reset">恢复默认</string>
+    <string name="fade_reset">Reset</string>
 
-    <string name="version_line">Curtain v%s · by Ayaka7452</string>
-    <string name="author_link">github.com/Ayaka7452</string>
-    <string name="author_url">https://github.com/Ayaka7452</string>
-    <string name="scope_hint">启用模块后需重启设备生效</string>
+    <string name="section_tips">Usage</string>
+    <string name="tips_body">Also available as a quick-settings tile, or via shell:\nam start -n com.ayaka7452.curtain/.MainActivity --ez power true/false\nScope changes require a reboot.</string>
+
+    <string name="section_about">About</string>
+    <string name="about_body">Developed by &lt;a href="https://github.com/Ayaka7452"&gt;Ayaka7452&lt;/a&gt;. Fade to black on the power key, keep the system running; press again to fade back. No network permission, no tracking.</string>
+
+    <string name="failed_tips">Failed to write config — module may not be active</string>
+    <string name="disable_sleep_error_tips">Failed to write setting — module may not be active</string>
+    <string name="success_tips">Done</string>
 </resources>

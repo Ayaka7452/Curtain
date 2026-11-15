@@ -24,8 +24,9 @@ import java.lang.reflect.Field;
  *     再用 system_server 真实 classLoader 装 powerPress；并挂
  *     PowerManagerService.isBeingKeptAwakeLocked（永不睡眠，disable_sleep）。
  *
- * 与旧模块仅有的一处行为差别（已拍板保留）：永不睡眠额外要求主开关 power 开启，
- * 关掉主开关时完全交还系统。
+ * 与旧模块的行为差别（均经拍板）：
+ *  1) 永不睡眠为独立开关：disable_sleep 勾选即生效，不要求主开关 power 开启；
+ *  2) 切换前带渐变遮罩（fade_ms），拿不到系统 Context / 遮罩时降级为瞬间切换。
  */
 public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
@@ -128,7 +129,7 @@ public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                 });
 
         // 与旧模块一致：disable_sleep 时让系统认为「有东西在保持唤醒」，永不睡眠。
-        // 已拍板差别：主开关 power 关闭时完全交还系统。
+        // 已拍板差别：保持唤醒为独立开关，不再要求主开关 power 开启。
         XposedBridge.hookAllMethods(
                 XposedHelpers.findClass(
                         "com.android.server.power.PowerManagerService", lpparam.classLoader),
@@ -137,10 +138,7 @@ public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) throws Throwable {
                         prefs.reload();
-                        boolean enabled = prefs.getBoolean(Prefs.KEY_ENABLED, false);
-                        boolean disableSleep =
-                                prefs.getBoolean(Prefs.KEY_KEEP_AWAKE, false);
-                        if (enabled && disableSleep) {
+                        if (prefs.getBoolean(Prefs.KEY_KEEP_AWAKE, false)) {
                             param.setResult(true);
                         }
                     }

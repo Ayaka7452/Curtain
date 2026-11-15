@@ -30,9 +30,9 @@ hook 侧实现（装载路径、电源键拦截、永不睡眠、配置读写）
 
 hook 运行在 **system_server**，模块必须被注入系统框架才会生效：**在管理器里启用 Curtain，点「使用模块请求的作用域」（或手动勾选「系统框架」与「Curtain」）**，然后**重启设备**。
 
-- v1.1.1 起 `xposedscope` 声明 **系统框架（`system` / `android`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException（弹窗）。声明后一键勾齐。
+- v1.1.1 起 `xposedscope` 声明 **系统框架（`system` / `android`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException。v1.2.0 起写法改为 `android:resource` + `string-array`（与 NFC Card Switcher 一致），管理器可一键应用。
 - 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
-- `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——所以未启用时打开 App 弹「写入配置被限制」属正常现象，启用模块并重启后即消失。
+- `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——未启用时打开 App 不弹窗（v1.2.0 起静默降级），启用模块并重启后配置即可写入。
 - 与旧模块的声明差异（空数组 → 非空）是实测验证的必要修改：旧模块的空作用域在 Vector 上同样无法工作。
 
 排查时在管理器日志页过滤模块包名（`com.ayaka7452.curtain::curtain::...` 格式），可看到 `package:` / `process:` 回调、`main: Hook success`、每次电源键的 `beforeHookedMethod: power is true/false` 与 `replace success`。完全没有 `package:android` 回调 = 作用域没勾系统框架；有回调但没有 `Hook success` = 类没找到；`power is false` = 配置没读到。
@@ -41,12 +41,12 @@ hook 运行在 **system_server**，模块必须被注入系统框架才会生效
 
 - 环境：Android 8.1（API 27）及以上，Vector 或 LSPosed。
 - 在管理器中启用 Curtain，点「使用模块请求的作用域」或手动勾选 **系统框架 + Curtain**，然后**重启设备**。
-- 打开 Curtain，确认顶部显示「模块已生效」，再打开「启用 Curtain」。模块未激活或版本不匹配时所有开关、滑杆与磁贴都不可操作，避免误以为已经生效。
-- 「保持系统唤醒」默认开启：主开关一开即联动生效；关掉主开关则完全交还系统。
-- 渐变时长可在 100–500 ms 调整，点「恢复默认」回到 220 ms。
+- 打开 Curtain（中文名「幕布」，跟随系统语言），确认顶部 Hero 卡为「已生效」（teal + ✓），再打开「启用幕布」。模块未激活或版本不匹配时所有开关、滑杆与磁贴都不可操作，避免误以为已经生效。
+- 「保持系统唤醒」为独立开关（默认开启），勾选即生效，与主开关互不联动。
+- 渐变时长可在 100–500 ms 调整，默认 300 ms，点「恢复默认」回到默认值。
 - 可用快速设置磁贴或主界面开关控制；也可用 shell 命令控制：
   `am start -n com.ayaka7452.curtain/.MainActivity --ez power true/false`
-- 模块未启用时打开 App 会弹「写入配置被限制」提示：这表示模块进程尚未被框架注入（`MODE_WORLD_READABLE` 依赖框架 hook），启用模块并重启后即恢复正常。
+- 主界面为 Material 3，全部文案中英双语跟随系统语言；模块介绍：永不休眠却不想屏幕亮着 / Stay awake with screen off.
 
 ## 构建
 

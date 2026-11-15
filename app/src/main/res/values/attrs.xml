@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status colors, themed so code-built views stay consistent
+         (same styleable as NFC Card Switcher). -->
+    <declare-styleable name="CurtainTheme">
+        <attr name="heroOkBg" format="color" />
+        <attr name="heroOkOn" format="color" />
+        <attr name="heroOffBg" format="color" />
+        <attr name="heroOffOn" format="color" />
+    </declare-styleable>
+</resources>

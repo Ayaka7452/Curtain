@@ -4,10 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * 模块配置，对齐旧模块：文件名 x_conf，键 power / disable_sleep，
- * 以 MODE_WORLD_READABLE 打开（旧框架时代模块共享配置的标准方式），
- * 写入用 commit()。targetSdk >= 24 的系统上打开该模式会抛 SecurityException，
- * 由 MainActivity / CurtainTile 捕获并提示（与旧模块行为一致）。
+ * 模块配置：文件名 x_conf，键 power / disable_sleep / fade_ms，
+ * 以 MODE_WORLD_READABLE 打开 + commit()（xposedminversion 93 时框架 hook
+ * checkMode 放行；模块未启用注入时抛 SecurityException，调用方静默降级）。
  * system_server 侧用 XSharedPreferences(APPLICATION_ID, "x_conf") 读取。
  */
 public final class Prefs {
@@ -21,12 +20,12 @@ public final class Prefs {
     /** 息屏 / 开屏渐变时长，单位毫秒（Curtain 扩展键）。 */
     public static final String KEY_FADE_MS = "fade_ms";
 
-    /** 保持系统唤醒默认开启：主开关一开就联动生效。 */
+    /** 保持系统唤醒默认开启（独立开关，与主开关互不联动）。 */
     public static final boolean DEFAULT_KEEP_AWAKE = true;
 
     public static final int MIN_FADE_MS = 100;
     public static final int MAX_FADE_MS = 500;
-    public static final int DEFAULT_FADE_MS = 220;
+    public static final int DEFAULT_FADE_MS = 300;
 
     @SuppressWarnings("deprecation")
     public static SharedPreferences open(Context context) {

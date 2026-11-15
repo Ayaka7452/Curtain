@@ -19,8 +19,8 @@ android {
         minSdk 27
         // 与旧模块一致：targetSdk 34
         targetSdk 34
-        versionCode 3
-        versionName '1.1.1'
+        versionCode 4
+        versionName '1.2.0'
     }
 
     signingConfigs {
@@ -60,4 +60,7 @@ tasks.withType(JavaCompile).configureEach {
 dependencies {
     // Xposed API 仅编译期使用，不会打进 APK（模块运行时由 LSPosed 提供）。
     compileOnly files('libs/api-82.jar')
+    // M3 UI，与 NFC Card Switcher 同版本。
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
 }

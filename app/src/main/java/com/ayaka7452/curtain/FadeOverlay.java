@@ -12,8 +12,10 @@ import android.view.WindowManager;
 /**
  * 系统层黑色遮罩，用逐帧 alpha 实现快速渐变。
  *
- * 只在过渡期间存在：息屏时先渐变到全黑再关显示电源；开屏时先铺满黑、
- * 打开显示电源后再淡出。最终状态与系统原生一致，不会常驻一层窗口。
+ * 息屏时先渐变到全黑再关显示电源，遮罩保留；开屏时点亮显示后直接在
+ * 已有遮罩上淡出、结束才移除窗口——保留是关键：新窗口从 addView 到
+ * SurfaceFlinger 首次合成有延迟，点亮显示不能等它，已有窗口没有这个
+ * 延迟，因此开屏不会先闪出原画面再变黑。
  *
  * 注意：窗口像素格式必须是 TRANSLUCENT，否则 View.setAlpha 在不透明窗口上
  * 合成不出「半透明黑」，渐变会退化成一瞬间全黑。
@@ -85,11 +87,11 @@ public final class FadeOverlay {
         Log.w(TAG, "cannot attach fade overlay, falling back to instant switch");
     }
 
-    /** 立刻铺满黑（开屏路径：先盖住，再点亮显示，再淡出）。 */
+    /** 立刻铺满黑（开屏路径：遮罩已在屏上时无窗口添加延迟）。 */
     public void setFull() {
-        ensureView();
         cancelPending();
         mAlpha = 1f;
+        ensureView();
         if (mView != null) {
             mView.setAlpha(mAlpha);
         }
@@ -154,16 +156,11 @@ public final class FadeOverlay {
         }
     }
 
-    /** 取消动画并移除遮罩，不触发完成回调。用于主开关关闭时强制复位。 */
+    /** 取消动画并移除遮罩，不触发完成回调。用于主开关关闭或开屏淡出完成后的复位。 */
     public void cancel() {
         cancelPending();
         removeView();
         mAlpha = 0f;
-    }
-
-    /** 移除遮罩，恢复到无覆盖状态。 */
-    public void remove() {
-        cancel();
     }
 
     private void removeView() {

@@ -33,8 +33,6 @@ public final class HookImpl {
     private static Handler sHandler;
     private static FadeOverlay sOverlay;
     private static boolean sAnimating;
-    /** 最近一次传入的 classLoader（zygote 路径为 null = boot classloader） */
-    private static ClassLoader sClassLoader;
 
     private HookImpl() {
     }
@@ -195,6 +193,9 @@ public final class HookImpl {
     /**
      * 执行一次显示切换：有遮罩时带渐变（拍板保留），否则旧模块式瞬间切换。
      * mode 0&lt;-&gt;2 的翻转由调用方（powerPress hook 内的 mode 字段）负责。
+     * 息屏后遮罩保留全黑（不移除），开屏时直接在已有遮罩上淡出——这是
+     * 「开屏闪一下」的修复：新窗口从 addView 到真正上屏有合成延迟，
+     * 点亮显示不能等它，但已有窗口没有这个延迟。
      */
     private static void switchDisplay(final ClassLoader classLoader,
                                       final IBinder token, final int target, boolean toOff) {
@@ -207,27 +208,27 @@ public final class HookImpl {
         }
         sAnimating = true;
         if (toOff) {
-            // 息屏：先渐变到全黑，最后关显示电源
+            // 息屏：先渐变到全黑，最后关显示电源。遮罩保留（全黑），
+            // 开屏时它已经在屏幕上，避免 addView 与点亮显示赛跑导致的闪烁。
             sOverlay.fadeTo(1f, fadeMs, new Runnable() {
                 @Override
                 public void run() {
                     try {
                         setDisplayPowerMode(classLoader, token, target);
-                        sOverlay.remove();
                     } finally {
                         sAnimating = false;
                     }
                 }
             });
         } else {
-            // 开屏：先铺满黑，点亮显示，再淡出
+            // 开屏：遮罩已在（息屏时保留），确认全黑后点亮显示，再淡出。
             sOverlay.setFull();
             setDisplayPowerMode(classLoader, token, target);
             sOverlay.fadeTo(0f, fadeMs, new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        sOverlay.remove();
+                        sOverlay.cancel();
                     } finally {
                         sAnimating = false;
                     }
