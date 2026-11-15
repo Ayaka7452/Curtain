@@ -87,10 +87,12 @@ public final class HookImpl {
                                 // isInteractive 仍为 true 且 keyguard 不显示，不受影响。
                                 // 放行前同步清掉残留黑膜（SF 事务可跨线程同步执行），
                                 // 系统点亮锁屏的瞬间不会闪出全黑遮罩。
-                                if (!isInteractive() || isKeyguardShowing()) {
+                                boolean interactive = isInteractive();
+                                boolean keyguard = isKeyguardShowing(param.thisObject);
+                                if (!interactive || keyguard) {
                                     XUtils.xLog(TAG, "beforeHookedMethod: pass through ("
-                                            + "interactive=" + isInteractive()
-                                            + ", keyguard=" + isKeyguardShowing() + ")");
+                                            + "interactive=" + interactive
+                                            + ", keyguard=" + keyguard + ")");
                                     if (sOverlay != null) {
                                         sOverlay.cancel();
                                     }
@@ -173,11 +175,50 @@ public final class HookImpl {
     }
 
     /**
-     * 锁屏界面是否显示中（含倒计时息屏前的亮屏锁屏）。isKeyguardShowing 是
-     * hide API（编译 SDK 不可见），反射调用，失败时退回 public 的
-     * isKeyguardLocked；context 未就绪时按未锁屏处理（黑膜逻辑照常）。
+     * 锁屏界面是否显示中（含倒计时息屏前的亮屏锁屏）。
+     *
+     * 首选被 hook 的 PhoneWindowManager 自己的 mKeyguardDelegate
+     * （KeyguardServiceDelegate.isShowing / isOccluded）——system_server 内
+     * 最权威的锁屏状态（系统自己就是用它判断的）。v1.2.5 误判根因：
+     * KeyguardManager 在 system_server 里拿不到 keyguard 服务 binder
+     * （该服务由 SystemUI 绑定提供，不走 ServiceManager），永远返回 false。
+     * delegate 缺失或异常时退回 KeyguardManager 兜底。
+     *
+     * occluded（相机等应用盖住锁屏）时视为非锁屏：可见的是应用界面，
+     * 电源键应按用户预期投递 / 取消黑膜。
      */
-    static boolean isKeyguardShowing() {
+    static boolean isKeyguardShowing(Object phoneWindowManager) {
+        if (phoneWindowManager != null) {
+            try {
+                Object delegate = XposedHelpers.getObjectField(
+                        phoneWindowManager, "mKeyguardDelegate");
+                if (delegate != null) {
+                    Boolean showing = (Boolean) XposedHelpers.callMethod(
+                            delegate, "isShowing");
+                    boolean showingNow = showing != null && showing;
+                    if (!showingNow) {
+                        return false;
+                    }
+                    boolean occludedNow = false;
+                    try {
+                        Boolean occluded = (Boolean) XposedHelpers.callMethod(
+                                delegate, "isOccluded");
+                        occludedNow = occluded != null && occluded;
+                    } catch (Throwable ignored) {
+                    }
+                    XUtils.xLog(TAG, "keyguard showing=true, occluded=" + occludedNow);
+                    return !occludedNow;
+                }
+                XUtils.xLog(TAG, "keyguard delegate missing, fallback to manager");
+            } catch (Throwable th) {
+                XUtils.xLog(TAG, "isKeyguardShowing(delegate):", th);
+            }
+        }
+        return isKeyguardShowingByManager();
+    }
+
+    /** KeyguardManager 兜底路径（system_server 下大概率拿不到，仅作最后防线）。 */
+    private static boolean isKeyguardShowingByManager() {
         KeyguardManager km = null;
         try {
             if (sSystemContext == null) {
@@ -196,7 +237,7 @@ public final class HookImpl {
         try {
             return km != null && km.isKeyguardLocked();
         } catch (Throwable th) {
-            XUtils.xLog(TAG, "isKeyguardShowing:", th);
+            XUtils.xLog(TAG, "isKeyguardShowingByManager:", th);
             return false;
         }
     }

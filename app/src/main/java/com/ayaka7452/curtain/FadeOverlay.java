@@ -110,7 +110,8 @@ public final class FadeOverlay {
                         .setBufferSize(mMaskWidth, mMaskHeight)
                         .setFormat(PixelFormat.TRANSLUCENT)
                         .build();
-                // createSurface / Transaction.show 是 hide API（编译 SDK 不可见），反射调用。
+                // createSurface / Transaction.show / setLayerStack 是 hide API
+                // （编译 SDK 不可见），反射调用。
                 Surface surface = (Surface) XposedHelpers.callMethod(sc, "createSurface");
                 Canvas canvas = surface.lockCanvas(null);
                 try {
@@ -118,17 +119,26 @@ public final class FadeOverlay {
                 } finally {
                     surface.unlockCanvasAndPost(canvas);
                 }
-                // 事务：最高层级 + 显示 + 当前 alpha。
+                // 事务：最高层级 + 显示 + 目标显示器的 layerStack（ColorFade
+                // 原版显式设置，不设可能在非 0 layerStack 的设备上落到错的屏）。
                 SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
                 tr.setLayer(sc, MASK_LAYER);
                 tr.setAlpha(sc, mAlpha);
+                try {
+                    XposedHelpers.callMethod(tr, "setLayerStack", sc,
+                            Integer.valueOf(displayLayerStack()));
+                } catch (Throwable ignored) {
+                }
                 XposedHelpers.callMethod(tr, "show", sc);
                 tr.apply();
                 mSc = sc;
                 mSurface = surface;
+                XUtils.xLog(TAG, "mask: SurfaceControl attached, size="
+                        + mMaskWidth + "x" + mMaskHeight
+                        + ", layerStack=" + displayLayerStack());
                 return;
             } catch (Throwable t) {
-                Log.w(TAG, "surface control mask rejected, fallback to window", t);
+                XUtils.xLog(TAG, "mask: SurfaceControl failed, fallback to window:", t);
             }
         }
         if (mWindowManager == null) {
@@ -146,12 +156,28 @@ public final class FadeOverlay {
             try {
                 mWindowManager.addView(view, params(type));
                 mView = view;
+                XUtils.xLog(TAG, "mask: window attached, type=" + type);
                 return;
             } catch (Throwable t) {
-                Log.w(TAG, "overlay type " + type + " rejected", t);
+                XUtils.xLog(TAG, "mask: window type " + type + " rejected:", t);
             }
         }
-        Log.w(TAG, "cannot attach fade mask, falling back to instant switch");
+        XUtils.xLog(TAG, "mask: cannot attach fade mask, instant switch");
+    }
+
+    /** 默认显示器的 layerStack（hide API，读不到按 0 处理）。 */
+    private int displayLayerStack() {
+        try {
+            Object display = ((android.hardware.display.DisplayManager) mContext
+                    .getSystemService(Context.DISPLAY_SERVICE))
+                    .getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            Object stack = XposedHelpers.callMethod(display, "getLayerStack");
+            if (stack instanceof Integer) {
+                return (Integer) stack;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
     }
 
     private boolean hasMask() {

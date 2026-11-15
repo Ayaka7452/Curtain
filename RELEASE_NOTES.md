@@ -1,10 +1,7 @@
-# Curtain v1.2.5
+# Curtain v1.2.6
 
-遮罩图层重建与电源键状态机重写。
+锁屏误判修复与遮罩链路诊断。
 
-- **遮罩改用 ColorFade 式 buffer 图层**：上一版 solid-color 图层缺 buffer 不渲染（遮罩实际未生效）。本版仿系统锁屏灭屏动画 ColorFade：createSurface 画真实黑色 buffer，z 序取其同款 0x40000000（系统验证可盖住状态栏 / 通知面板），息屏渐变时状态栏时钟信号同步被遮罩变黑
-- **电源键状态机重写**：锁屏界面显示中（KeyguardManager.isKeyguardShowing，含亮屏倒计时息屏前的锁屏）或系统已息屏时，电源键完全交给系统原生亮灭，不再拦截、不叠遮罩；解锁状态亮屏时按电源键投递黑膜，黑膜状态再按取消
-- **放行路径同步清遮罩**：SurfaceControl 事务可跨线程，系统点亮锁屏的瞬间不会闪出残留的全黑遮罩
-- API 29 以下或建层失败仍退回 WMS 窗口方案（该方案压不住状态栏，仅作兜底）
-
-环境：Vector 或 LSPosed。启用模块 → 「使用模块请求的作用域」（或手动勾「系统框架 + Curtain」）→ 重启设备 → 从管理器打开设置页 → 确认顶部 Hero 卡为「已生效」→ 开启「启用幕布」。
+- **锁屏判断修复**：v1.2.5 的 KeyguardManager 在 system_server 内拿不到 keyguard 服务 binder，`isKeyguardShowing` 永远返回 false，锁屏界面按电源键仍会叠黑膜。本版改读 PhoneWindowManager 自身的 `mKeyguardDelegate`（系统判断锁屏的权威数据源），锁屏显示中电源键完全交给系统原生亮灭；被应用盖住锁屏（occluded）时视为应用界面，黑膜照常。
+- **遮罩补 layerStack**：仿 ColorFade 原版显式设置目标显示器的 layerStack，非 0 layerStack 的设备上图层不再落到错误的屏。
+- **全链路诊断日志**：遮罩建层成功 / 失败退路 / 窗口类型逐条写入 Vector 日志（`com.ayaka7452.curtain` 过滤），出问题可直接定位走了哪条路径。
