@@ -1,9 +1,10 @@
-# Curtain v1.2.3
+# Curtain v1.2.4
 
-修正作用域声明词汇（v1.2.2 方向写反了）。
+真机反馈四项修复。
 
-- **「Android 系统」请求项修复**：对照 Vector 源码（`ModuleDetection.kt` 的 `swapLegacyFrameworkNames`）确认，Vector 对 legacy 模块声明的作用域名无条件互换——`"android"` 才对应 system_server（显示「System Framework」），`"system"` 会被映射成普通 Android 系统包。v1.2.2 把声明从 `"android"` 改成 `"system"` 恰好反了，本版改回 `"android" + Curtain 自身`
-- hook 代码经全量检查无需改动：Vector legacy 兼容层对 system_server 的回调 packageName 就是 `"android"`，与现有判断一致
-- 其余与 v1.2.2 一致（无桌面图标、版本号在关于卡）
+- **状态栏不再瞬间熄灭/点亮**：遮罩从 WMS 窗口改为 SurfaceControl 图层（system_server 直建，z 序设为最大值），压住包括状态栏与通知面板在内的一切窗口——旧窗口层级压不住 Android 12+ 的 NotificationShade，息屏渐变时时钟与信号一直亮到断电瞬间。API 29 以下或建层失败自动退回旧窗口方案
+- **系统已息屏时不再叠加遮罩**：按电源键先查系统真实唤醒状态（isInteractive），锁屏、超时灭屏、AOD 状态下放行原生电源键（正常唤醒）；假息屏不动唤醒状态，功能不受影响
+- **渐变时长滑杆修复**：滑杆此前没设最大值（默认 100），导致拉到头只有 200 ms；现范围恢复 100–500 ms，默认 300 ms
+- **主界面顶部间距收紧**：工具栏与内容之间的留白减小
 
 环境：Vector 或 LSPosed。启用模块 → 「使用模块请求的作用域」（或手动勾「系统框架 + Curtain」）→ 重启设备 → 从管理器打开设置页 → 确认顶部 Hero 卡为「已生效」→ 开启「启用幕布」。

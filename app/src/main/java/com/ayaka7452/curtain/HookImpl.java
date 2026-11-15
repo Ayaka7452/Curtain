@@ -3,7 +3,9 @@ package com.ayaka7452.curtain;
 import android.content.Context;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.IPowerManager;
 import android.os.Looper;
+import android.os.ServiceManager;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XSharedPreferences;
@@ -75,6 +77,26 @@ public final class HookImpl {
                                 }
                                 enabledKnown = true;
                                 lastEnabled = enabled;
+
+                                // 系统本就息屏（正常锁屏 / 超时灭屏 / AOD，wakefulness
+                                // 非 AWAKE）：不再叠加遮罩，复位假状态并放行原生电源键
+                                // （正常唤醒）。假息屏只关 display power mode、不动
+                                // wakefulness，isInteractive 仍为 true，不受影响。
+                                if (!isInteractive()) {
+                                    XUtils.xLog(TAG,
+                                            "beforeHookedMethod: system asleep, pass through");
+                                    if (sOverlay != null && sHandler != null) {
+                                        sHandler.post(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                sOverlay.cancel();
+                                            }
+                                        });
+                                    }
+                                    sAnimating = false;
+                                    mode = 0;
+                                    return;
+                                }
 
                                 XUtils.xLog(TAG, "beforeHookedMethod: power is true");
                                 // 渐变必须先拦下原生锁屏，再异步做动画，所以
@@ -247,6 +269,21 @@ public final class HookImpl {
                     sc, "setDisplayPowerMode", token, Integer.valueOf(mode));
         } catch (Throwable th) {
             XUtils.xLog(TAG, "setDisplayPowerMode: error:", th);
+        }
+    }
+
+    /**
+     * 系统是否处于交互状态（wakefulness == AWAKE）。经本进程的 power 服务直查，
+     * 读不到时按交互处理（保持旧行为，不改变开关语义）。
+     */
+    static boolean isInteractive() {
+        try {
+            IBinder binder = ServiceManager.getService("power");
+            IPowerManager pm = IPowerManager.Stub.asInterface(binder);
+            return pm.isInteractive();
+        } catch (Throwable th) {
+            XUtils.xLog(TAG, "isInteractive:", th);
+            return true;
         }
     }
 
