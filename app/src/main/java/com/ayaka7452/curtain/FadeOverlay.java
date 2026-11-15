@@ -11,6 +11,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.SurfaceControl;
 
+import de.robv.android.xposed.XposedHelpers;
+
 /**
  * 系统层黑色遮罩，用逐帧 alpha 实现快速渐变。
  *
@@ -105,11 +107,13 @@ public final class FadeOverlay {
                         .setName(TAG)
                         .setBufferSize(mMaskWidth, mMaskHeight)
                         .build();
-                new SurfaceControl.Transaction()
-                        .setLayer(sc, MASK_LAYER)
-                        .setColor(sc, new float[]{0f, 0f, 0f})
-                        .setAlpha(sc, mAlpha)
-                        .apply();
+                // Transaction.setColor 是 hide API（编译 SDK 不可见），反射调用。
+                SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
+                XposedHelpers.callMethod(tr, "setLayer", sc, MASK_LAYER);
+                XposedHelpers.callMethod(tr, "setColor", sc,
+                        new float[]{0f, 0f, 0f});
+                tr.setAlpha(sc, mAlpha);
+                tr.apply();
                 mSc = sc;
                 return;
             } catch (Throwable t) {
@@ -156,7 +160,10 @@ public final class FadeOverlay {
     private void removeMask() {
         if (mSc != null) {
             try {
-                new SurfaceControl.Transaction().remove(mSc).apply();
+                // Transaction.remove 是 hide API，反射调用。
+                SurfaceControl.Transaction tr = new SurfaceControl.Transaction();
+                XposedHelpers.callMethod(tr, "remove", mSc);
+                tr.apply();
             } catch (Throwable t) {
                 Log.w(TAG, "remove sc failed", t);
             }

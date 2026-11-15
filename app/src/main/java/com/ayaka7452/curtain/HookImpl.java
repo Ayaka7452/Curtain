@@ -3,9 +3,7 @@ package com.ayaka7452.curtain;
 import android.content.Context;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.IPowerManager;
 import android.os.Looper;
-import android.os.ServiceManager;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XSharedPreferences;
@@ -273,14 +271,21 @@ public final class HookImpl {
     }
 
     /**
-     * 系统是否处于交互状态（wakefulness == AWAKE）。经本进程的 power 服务直查，
+     * 系统是否处于交互状态（wakefulness == AWAKE）。经本进程的 power 服务直查。
+     * ServiceManager / IPowerManager 是 hide API，编译期不可见，走反射；
      * 读不到时按交互处理（保持旧行为，不改变开关语义）。
      */
     static boolean isInteractive() {
         try {
-            IBinder binder = ServiceManager.getService("power");
-            IPowerManager pm = IPowerManager.Stub.asInterface(binder);
-            return pm.isInteractive();
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder binder = (IBinder) XposedHelpers.callStaticMethod(
+                    sm, "getService", "power");
+            if (binder == null) {
+                return true;
+            }
+            Class<?> stub = Class.forName("android.os.IPowerManager$Stub");
+            Object pm = XposedHelpers.callStaticMethod(stub, "asInterface", binder);
+            return (Boolean) XposedHelpers.callMethod(pm, "isInteractive");
         } catch (Throwable th) {
             XUtils.xLog(TAG, "isInteractive:", th);
             return true;
