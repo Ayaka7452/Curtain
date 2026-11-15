@@ -30,7 +30,7 @@ hook 侧实现（装载路径、电源键拦截、永不睡眠、配置读写）
 
 hook 运行在 **system_server**，模块必须被注入系统框架才会生效：**在管理器里启用 Curtain，点「使用模块请求的作用域」（或手动勾选「系统框架」与「Curtain」）**，然后**重启设备**。
 
-- v1.1.1 起 `xposedscope` 声明 **系统框架（`system` / `android`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException。v1.2.0 起写法改为 `android:resource` + `string-array`（与 NFC Card Switcher 一致），管理器可一键应用。
+- v1.1.1 起 `xposedscope` 声明 **系统框架（`system`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException。v1.2.0 起写法改为 `android:resource` + `string-array`（与 NFC Card Switcher 一致），管理器可一键应用；v1.2.2 起不再声明 `android` 项（管理器里的「Android 系统」请求项已移除，hook system_server 只需 `system`，框架仍以 `android` 包名回调）。
 - 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
 - `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——未启用时打开 App 不弹窗（v1.2.0 起静默降级），启用模块并重启后配置即可写入。
 - 与旧模块的声明差异（空数组 → 非空）是实测验证的必要修改：旧模块的空作用域在 Vector 上同样无法工作。
@@ -41,6 +41,7 @@ hook 运行在 **system_server**，模块必须被注入系统框架才会生效
 
 - 环境：Android 8.1（API 27）及以上，Vector 或 LSPosed。
 - 在管理器中启用 Curtain，点「使用模块请求的作用域」或手动勾选 **系统框架 + Curtain**，然后**重启设备**。
+- 没有桌面图标（v1.2.2 起），从 Vector/LSPosed 管理器的模块详情页打开；设置页保留 `MODULE_SETTINGS` 入口。
 - 打开 Curtain（中文名「幕布」，跟随系统语言），确认顶部 Hero 卡为「已生效」（teal + ✓），再打开「启用幕布」。模块未激活或版本不匹配时所有开关、滑杆与磁贴都不可操作，避免误以为已经生效。
 - 「保持系统唤醒」为独立开关（默认开启），勾选即生效，与主开关互不联动。
 - 渐变时长可在 100–500 ms 调整，默认 300 ms，点「恢复默认」回到默认值。

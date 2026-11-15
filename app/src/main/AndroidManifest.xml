@@ -14,7 +14,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <!-- No LAUNCHER category: no desktop icon; the manager's
+                     "launch module" entry still opens this activity. -->
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
         </activity>
@@ -40,7 +41,7 @@
              （LSPosed New XSharedPreferences 机制，前提是模块已启用注入）。 -->
         <meta-data android:name="xposedminversion" android:value="93" />
         <!-- resource 写法与 NFC Card Switcher 一致：推荐作用域
-             （系统框架 system/android + 自身），管理器可一键应用。 -->
+             （系统框架 system_server + 自身），管理器可一键应用。 -->
         <meta-data android:name="xposedscope" android:resource="@array/scope" />
     </application>
 
