@@ -41,7 +41,8 @@
              （LSPosed New XSharedPreferences 机制，前提是模块已启用注入）。 -->
         <meta-data android:name="xposedminversion" android:value="93" />
         <!-- resource 写法与 NFC Card Switcher 一致：推荐作用域
-             （系统框架 system_server + 自身），管理器可一键应用。 -->
+             （系统框架 + 自身）。legacy 词汇里 "android" 即 system_server，
+             Vector 会把 legacy 声明的 android/system 互换，勿改。 -->
         <meta-data android:name="xposedscope" android:resource="@array/scope" />
     </application>
 

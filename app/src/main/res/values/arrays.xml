@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Recommended scope: System Framework (system = system_server) +
-         Curtain itself for the activation check. NOT "android": that scope
-         item shows up as "Android 系统" in the manager and is not needed —
-         hooking system_server only requires "system", and the framework
-         still calls handleLoadPackage with packageName "android".
-         Never an empty array: Vector does not inject modules with an empty
-         scope (v1.1.x lesson). Declared with android:resource on the
+    <!-- Recommended scope: System Framework (system_server) + Curtain itself.
+         ⚠️ Vocabulary trap (verified against Vector's ModuleDetection.kt,
+         swapLegacyFrameworkNames): for legacy modules (declared via
+         xposedminversion) Vector unconditionally swaps "android" <-> "system".
+         Legacy "android" maps to the daemon's "system" = system_server and is
+         displayed as "System Framework"; legacy "system" maps to the ordinary
+         "android" package and is displayed as "Android 系统". So the correct
+         item to request system_server is "android" here, NOT "system".
+         Also never an empty array: Vector does not inject modules with an
+         empty scope (v1.1.x lesson). Declared with android:resource on the
          manifest, same as NFC Card Switcher. -->
     <string-array name="scope">
-        <item>system</item>
+        <item>android</item>
         <item>com.ayaka7452.curtain</item>
     </string-array>
 </resources>

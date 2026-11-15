@@ -30,7 +30,8 @@ hook 侧实现（装载路径、电源键拦截、永不睡眠、配置读写）
 
 hook 运行在 **system_server**，模块必须被注入系统框架才会生效：**在管理器里启用 Curtain，点「使用模块请求的作用域」（或手动勾选「系统框架」与「Curtain」）**，然后**重启设备**。
 
-- v1.1.1 起 `xposedscope` 声明 **系统框架（`system`）+ Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException。v1.2.0 起写法改为 `android:resource` + `string-array`（与 NFC Card Switcher 一致），管理器可一键应用；v1.2.2 起不再声明 `android` 项（管理器里的「Android 系统」请求项已移除，hook system_server 只需 `system`，框架仍以 `android` 包名回调）。
+- v1.1.1 起 `xposedscope` 声明 **系统框架 + Curtain 自身**，不再是空数组：Vector/LSPosed 对空作用域的模块「启用但不注入任何进程」，导致激活检测不跑（App 显示未激活）、`MODE_WORLD_READABLE` 写配置抛 SecurityException。v1.2.0 起写法改为 `android:resource` + `string-array`（与 NFC Card Switcher 一致），管理器可一键应用。
+- **legacy 作用域词汇陷阱**（v1.2.3 定位，依据 Vector 源码 `ModuleDetection.kt` 的 `swapLegacyFrameworkNames`）：Vector 对 legacy 模块（以 `xposedminversion` 声明）的作用域名**无条件互换**——legacy 的 `"android"` 映射到内部 `"system"`（system_server，管理器显示「System Framework」），legacy 的 `"system"` 反而映射到普通 `"android"` 包（显示「Android 系统」）。所以声明 system_server 必须写 `"android"`；v1.2.2 曾误写 `"system"` 导致「Android 系统」请求项出现。
 - 勾选后必须**重启设备**（或 Vector 的 Soft reboot），只重启应用不够。
 - `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——未启用时打开 App 不弹窗（v1.2.0 起静默降级），启用模块并重启后配置即可写入。
 - 与旧模块的声明差异（空数组 → 非空）是实测验证的必要修改：旧模块的空作用域在 Vector 上同样无法工作。
