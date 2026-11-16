@@ -1,6 +1,5 @@
 package com.ayaka7452.curtain;
 
-import android.content.Context;
 import android.util.Log;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -11,8 +10,6 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-import java.lang.reflect.Field;
-
 /**
  * LSPosed 入口，见 assets/xposed_init。
  *
@@ -20,13 +17,14 @@ import java.lang.reflect.Field;
  *  1) {@link #initZygote}: startsSystemServer 时调用 {@code HookImpl.main(null)}；
  *  2) {@link #handleLoadPackage}: "android"（系统框架 / system_server）时 hookAndroid，
  *     模块自身进程时 hookSelf（getActiveVersion 激活检测，与旧模块同款）；
- *  3) hookAndroid: AMS.systemReady 后从服务实例反射取 Context（渐变遮罩用），
- *     再用 system_server 真实 classLoader 装 powerPress；并挂
- *     PowerManagerService.isBeingKeptAwakeLocked（永不睡眠，disable_sleep）。
+ *  3) hookAndroid: AMS.systemReady 后用 system_server 真实 classLoader 装
+ *     powerPress；并挂 PowerManagerService.isBeingKeptAwakeLocked
+ *     （永不睡眠，disable_sleep）。
  *
  * 与旧模块的行为差别（均经拍板）：
  *  1) 永不睡眠为独立开关：disable_sleep 勾选即生效，不要求主开关 power 开启；
- *  2) 切换前带渐变遮罩（fade_ms），拿不到系统 Context / 遮罩时降级为瞬间切换。
+ *  2) 电源键放行状态机：系统息屏或锁屏显示中交给系统原生亮灭（见 HookImpl）；
+ *  3) v1.2.7 起移除渐变遮罩，切换为旧模块同款的瞬间熄灭 / 点亮。
  */
 public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
@@ -79,52 +77,21 @@ public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         }
         prefs.reload();
 
-        // 与旧模块一致：systemReady 前取 Context，之后用真实 classLoader 装 powerPress
+        // 与旧模块一致：systemReady 后用 system_server 真实 classLoader 装 powerPress
         XposedBridge.hookAllMethods(
                 XposedHelpers.findClass(
                         "com.android.server.am.ActivityManagerService", lpparam.classLoader),
                 "systemReady",
                 new XC_MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                        try {
-                            XUtils.xLog(TAG, "Preparing system");
-                            getContext(param.thisObject);
-                        } catch (Throwable th) {
-                            XUtils.xLog(TAG, Log.getStackTraceString(th));
-                        }
-                    }
-
-                    @Override
                     protected void afterHookedMethod(MethodHookParam param) throws Throwable {
                         try {
                             XUtils.xLog(TAG, "System ready");
-                            Context context = getContext(param.thisObject);
-                            HookImpl.attachContext(context);
                             HookImpl.main(param.thisObject.getClass().getClassLoader());
                         } catch (Throwable th) {
                             Log.e(TAG, Log.getStackTraceString(th));
                             XposedBridge.log(th);
                         }
-                    }
-
-                    /** 与旧模块同款：沿父类链反射找 Context 字段。 */
-                    private Context getContext(Object obj) throws Throwable {
-                        for (Class<?> type = obj.getClass();
-                                type != null; type = type.getSuperclass()) {
-                            for (Field field : type.getDeclaredFields()) {
-                                if (field.getType().equals(Context.class)) {
-                                    field.setAccessible(true);
-                                    Object value = field.get(obj);
-                                    if (value instanceof Context) {
-                                        XUtils.xLog(TAG,
-                                                "Context found in " + type.getName());
-                                        return (Context) value;
-                                    }
-                                }
-                            }
-                        }
-                        throw new Throwable("Context not found");
                     }
                 });
 

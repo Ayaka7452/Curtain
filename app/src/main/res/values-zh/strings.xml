@@ -7,7 +7,7 @@
 
     <string name="section_status">模块状态</string>
     <string name="status_ok">已生效</string>
-    <string name="status_ok_desc">已注入系统框架，按电源键即可切换黑色遮罩。</string>
+    <string name="status_ok_desc">已注入系统框架，按电源键即可熄灭屏幕，再按一次点亮。</string>
     <string name="status_none">未激活</string>
     <string name="status_none_desc">请在 Vector/LSPosed 中启用幕布，作用域勾选系统框架，然后重启设备。</string>
     <string name="status_mismatch">版本不匹配</string>
@@ -18,13 +18,10 @@
     <string name="sw_enabled_tip">开启后，锁屏将会覆盖黑色遮罩，仍可继续操作手机。</string>
     <string name="sw_keep_awake">保持系统唤醒</string>
     <string name="sw_keep_awake_tip">勾选后，息屏期间系统保持唤醒，后台继续运行。</string>
-    <string name="fade_duration">渐变时长</string>
-    <string name="fade_duration_value">%d ms</string>
-    <string name="fade_reset">恢复默认</string>
 
     <string name="section_about">关于</string>
     <string name="about_version">版本 %s</string>
-    <string name="about_body"><![CDATA[开发者 <a href="https://github.com/Ayaka7452">Ayaka7452</a>。按电源键屏幕渐变变黑，再按一次渐变恢复亮屏。无网络权限，不采集数据。]]></string>
+    <string name="about_body"><![CDATA[开发者 <a href="https://github.com/Ayaka7452">Ayaka7452</a>。按电源键屏幕熄灭，再按一次点亮。无网络权限，不采集数据。]]></string>
 
     <string name="failed_tips">写入配置失败，模块可能未生效</string>
     <string name="disable_sleep_error_tips">设置写入失败，模块可能未生效</string>

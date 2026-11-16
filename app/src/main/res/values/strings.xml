@@ -9,7 +9,7 @@
 
     <string name="section_status">Module status</string>
     <string name="status_ok">Active</string>
-    <string name="status_ok_desc">Hooked into the system framework. Press the power key to toggle the blackout mask.</string>
+    <string name="status_ok_desc">Hooked into the system framework. Press the power key to turn the screen off, press again to turn it back on.</string>
     <string name="status_none">Inactive</string>
     <string name="status_none_desc">Enable Curtain in Vector/LSPosed, check System Framework in the scope, then reboot.</string>
     <string name="status_mismatch">Version mismatch</string>
@@ -20,13 +20,10 @@
     <string name="sw_enabled_tip">When on, locking the screen covers it with a black mask while the phone keeps working.</string>
     <string name="sw_keep_awake">Stay awake</string>
     <string name="sw_keep_awake_tip">The system stays awake after screen-off, so background work keeps running.</string>
-    <string name="fade_duration">Fade duration</string>
-    <string name="fade_duration_value">%d ms</string>
-    <string name="fade_reset">Reset</string>
 
     <string name="section_about">About</string>
     <string name="about_version">Version %s</string>
-    <string name="about_body"><![CDATA[Developed by <a href="https://github.com/Ayaka7452">Ayaka7452</a>. Press the power key to fade the screen to black, press again to fade back. No network permission, no data collection.]]></string>
+    <string name="about_body"><![CDATA[Developed by <a href="https://github.com/Ayaka7452">Ayaka7452</a>. Press the power key to turn the screen off, press again to turn it back on. No network permission, no data collection.]]></string>
 
     <string name="failed_tips">Failed to write config — module may not be active</string>
     <string name="disable_sleep_error_tips">Failed to write setting — module may not be active</string>
