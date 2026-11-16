@@ -23,8 +23,8 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  *
  * 与旧模块的行为差别（均经拍板）：
  *  1) 永不睡眠为独立开关：disable_sleep 勾选即生效，不要求主开关 power 开启；
- *  2) 电源键放行状态机：系统息屏或锁屏显示中交给系统原生亮灭（见 HookImpl）；
- *  3) v1.2.7 起移除渐变遮罩，切换为旧模块同款的瞬间熄灭 / 点亮。
+ *  2) v1.2.7 起移除渐变遮罩，电源键为旧模块同款的瞬间熄灭 / 点亮，
+ *     v1.2.8 起锁屏 / 息屏放行状态机一并移除，电源键侧无附加判断。
  */
 public class XMain implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 

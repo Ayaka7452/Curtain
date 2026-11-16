@@ -19,12 +19,10 @@ hook 侧实现（装载路径、电源键拦截、永不睡眠、配置读写）
 | 配置 | App 侧 `getSharedPreferences("x_conf", MODE_WORLD_READABLE)` + `commit()`；hook 侧 `XSharedPreferences` + `makeWorldReadable` + 每次触发 `reload` |
 | 激活检测 | hookSelf 改写 `MainActivity.getActiveVersion()` 返回模块版本号 |
 
-在此基础上保留两处已拍板的增强：
+在此基础上保留一处已拍板的增强：
 
-1. **电源键状态机（锁屏 / 息屏放行）**
-   电源键按上下文分流：解锁状态亮屏 → 瞬间熄灭 / 点亮；锁屏界面显示中（读 PhoneWindowManager 自己的 `mKeyguardDelegate.isShowing()`）或系统已息屏 → 完全交给系统原生亮灭，不拦截、不翻转。
-2. **永不睡眠为独立开关**
-   「保持系统唤醒」（`disable_sleep`）为独立开关，勾选即生效，与主开关（`power`）互不联动。
+1. **永不睡眠为独立开关**
+   「保持系统唤醒」（`disable_sleep`）为独立开关，勾选即生效，与主开关（`power`）互不联动。电源键侧（v1.2.8 起）无任何附加判断，与旧模块完全一致。
 
 ## 作用域（Vector / LSPosed 必读）
 
