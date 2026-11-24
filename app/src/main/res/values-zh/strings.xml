@@ -18,6 +18,8 @@
     <string name="sw_enabled_tip">开启后，锁屏将会覆盖黑色遮罩，仍可继续操作手机。</string>
     <string name="sw_keep_awake">保持系统唤醒</string>
     <string name="sw_keep_awake_tip">勾选后，息屏期间系统保持唤醒，后台继续运行。</string>
+    <string name="sw_debug_log">调试日志</string>
+    <string name="sw_debug_log_tip">开启后，向管理器日志页输出运行日志，用于排查问题。</string>
 
     <string name="section_about">关于</string>
     <string name="about_version">版本 %s</string>

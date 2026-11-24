@@ -44,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView mTvHeroDesc;
     private MaterialSwitch mSwitchEnabled;
     private MaterialSwitch mSwitchKeepAwake;
+    private MaterialSwitch mSwitchDebugLog;
     private SharedPreferences xConf;
     private boolean mLoading;
     private boolean mUsable;
@@ -75,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
         mTvHeroDesc = findViewById(R.id.tvHeroDesc);
         mSwitchEnabled = findViewById(R.id.switch_enabled);
         mSwitchKeepAwake = findViewById(R.id.check_keep_awake);
+        mSwitchDebugLog = findViewById(R.id.switch_debug_log);
 
         // 版本号只出现在关于卡（工具栏仅模块名，不加副标题）。
         TextView tvVersion = findViewById(R.id.tv_version);
@@ -109,6 +111,15 @@ public class MainActivity extends AppCompatActivity {
                 toast(getString(R.string.disable_sleep_error_tips));
             }
         });
+
+        mSwitchDebugLog.setOnCheckedChangeListener((button, isChecked) -> {
+            if (mLoading || !mUsable || xConf == null) {
+                return;
+            }
+            if (!Prefs.setDebugLog(this, isChecked)) {
+                toast(getString(R.string.failed_tips));
+            }
+        });
     }
 
     /** 对齐旧模块 main()：激活判定 -> 状态与控件刷新 -> 配置打开 -> 外部 power extra。 */
@@ -124,8 +135,10 @@ public class MainActivity extends AppCompatActivity {
         float alpha = mUsable ? 1.0f : 0.45f;
         mSwitchEnabled.setEnabled(mUsable);
         mSwitchKeepAwake.setEnabled(mUsable);
+        mSwitchDebugLog.setEnabled(mUsable);
         mSwitchEnabled.setAlpha(alpha);
         mSwitchKeepAwake.setAlpha(alpha);
+        mSwitchDebugLog.setAlpha(alpha);
 
         // MODE_WORLD_READABLE 被拒时静默降级：不再弹窗（已拍板，弹窗不优雅）。
         // 此时控件写入失败会 toast 提示，界面显示不受影响。
@@ -138,6 +151,8 @@ public class MainActivity extends AppCompatActivity {
         if (xConf != null) {
             mSwitchKeepAwake.setChecked(xConf.getBoolean(Prefs.KEY_KEEP_AWAKE,
                     Prefs.DEFAULT_KEEP_AWAKE));
+            mSwitchDebugLog.setChecked(xConf.getBoolean(Prefs.KEY_DEBUG_LOG,
+                    Prefs.DEFAULT_DEBUG_LOG));
             mSwitchEnabled.setChecked(xConf.getBoolean(Prefs.KEY_ENABLED, false));
         } else {
             mSwitchKeepAwake.setChecked(false);

@@ -34,7 +34,7 @@ hook 运行在 **system_server**，模块必须被注入系统框架才会生效
 - `xposedminversion` 声明 93：框架会 hook 模块进程的 `ContextImpl.checkMode` / `getPreferencesDir`，让 `MODE_WORLD_READABLE` 写配置可用（LSPosed 官方 New XSharedPreferences 机制）。**前提是模块已被启用并注入**——未启用时打开 App 不弹窗（v1.2.0 起静默降级），启用模块并重启后配置即可写入。
 - 与旧模块的声明差异（空数组 → 非空）是实测验证的必要修改：旧模块的空作用域在 Vector 上同样无法工作。
 
-排查时在管理器日志页过滤模块包名（`com.ayaka7452.curtain::curtain::...` 格式），可看到 `package:` / `process:` 回调、`main: Hook success`、每次电源键的 `beforeHookedMethod: power is true/false` 与 `replace success`。完全没有 `package:android` 回调 = 作用域没勾系统框架；有回调但没有 `Hook success` = 类没找到；`power is false` = 配置没读到。
+排查时先在主界面打开「调试日志」（默认关闭，即时生效），再到管理器日志页过滤模块包名（`com.ayaka7452.curtain::curtain::...` 格式），可看到 `package:` / `process:` 回调、`main: Hook success`、每次电源键的 `beforeHookedMethod: power is true/false` 与 `replace success`。完全没有 `package:android` 回调 = 作用域没勾系统框架；有回调但没有 `Hook success` = 类没找到；`power is false` = 配置没读到。开关关闭时模块在日志页完全静默（含 initZygote 阶段的预期内 `ClassNotFoundException`，那条无害）。
 
 ## 使用
 
@@ -43,6 +43,7 @@ hook 运行在 **system_server**，模块必须被注入系统框架才会生效
 - 没有桌面图标（v1.2.2 起），从 Vector/LSPosed 管理器的模块详情页打开；设置页保留 `MODULE_SETTINGS` 入口。
 - 打开 Curtain（中文名「幕布」，跟随系统语言），确认顶部 Hero 卡为「已生效」（teal + ✓），再打开「启用幕布」。模块未激活或版本不匹配时所有开关与磁贴都不可操作，避免误以为已经生效。
 - 「保持系统唤醒」为独立开关（默认开启），勾选即生效，与主开关互不联动。
+- 「调试日志」开关（默认关闭），控制是否向管理器日志页输出运行日志，排查问题时打开。
 - 控制方式：主界面开关或快速设置磁贴。
 - 主界面为 Material 3，全部文案中英双语跟随系统语言；版本号显示在关于卡，模块介绍：永不休眠却不想屏幕亮着 / Stay awake with screen off.
 
